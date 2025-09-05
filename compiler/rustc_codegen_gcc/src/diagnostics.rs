@@ -21,16 +21,6 @@ pub(crate) struct LtoBitcodeFromRlib {
 }
 
 #[derive(Diagnostic)]
-#[diag(
-    "cannot perform LTO: libgccjit cannot find `lto1`; install the GCC LTO tools or disable LTO with `-Clto=off`"
-)]
-pub(crate) struct LtoNotAvailable;
-
-#[derive(Diagnostic)]
-#[diag("libgccjit cannot find `lto1`, so the crate is linked without LTO")]
-pub(crate) struct ThinLtoWithoutLto;
-
-#[derive(Diagnostic)]
 #[diag("libgccjit failed to compile `{$path}`: {$gcc_err}")]
 pub(crate) struct CompileFailed<'a> {
     pub path: &'a str,
