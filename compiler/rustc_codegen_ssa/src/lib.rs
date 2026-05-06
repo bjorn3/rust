@@ -137,7 +137,7 @@ impl CompiledModule {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Encodable, Decodable)]
 pub struct CachedModuleCodegen {
     pub name: String,
     pub source: WorkProduct,
