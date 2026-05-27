@@ -414,12 +414,13 @@ impl CodegenBackend for LlvmCodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
+        outputs: &OutputFilenames,
         crate_info: &CrateInfo,
     ) -> CompiledModules {
         ongoing_codegen
             .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<LlvmCodegenBackend>>()
             .expect("Expected LlvmCodegenBackend's OngoingCodegen, found Box<Any>")
-            .join(sess, incr_comp_session, crate_info)
+            .join(sess, incr_comp_session, outputs, crate_info)
     }
 
     fn post_codegen_metrics(&self, sess: &Session, outputs: &OutputFilenames) {

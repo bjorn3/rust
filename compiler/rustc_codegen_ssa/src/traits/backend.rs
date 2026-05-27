@@ -113,6 +113,7 @@ pub trait CodegenBackend {
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
         incr_comp_session: Option<&mut IncrCompSession>,
+        outputs: &OutputFilenames,
         crate_info: &CrateInfo,
     ) -> CompiledModules;
 

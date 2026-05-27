@@ -63,6 +63,7 @@ impl Linker {
                     ongoing_codegen,
                     sess,
                     incr_comp_session.as_mut(),
+                    &self.output_filenames,
                     &self.crate_info,
                 ),
             }
