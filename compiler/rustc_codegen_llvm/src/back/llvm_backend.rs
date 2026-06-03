@@ -17,8 +17,7 @@ use rustc_codegen_ssa::back::write::{
 };
 use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
 use rustc_codegen_ssa::{
-    CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
-    target_features,
+    CachedModuleCodegen, CompiledModule, CrateInfo, ModuleCodegen, TargetConfig, target_features,
 };
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
@@ -416,11 +415,13 @@ impl CodegenBackend for LlvmCodegenBackend {
         incr_comp_session: Option<&mut IncrCompSession>,
         outputs: &OutputFilenames,
         crate_info: &CrateInfo,
-    ) -> CompiledModules {
-        ongoing_codegen
-            .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<LlvmCodegenBackend>>()
-            .expect("Expected LlvmCodegenBackend's OngoingCodegen, found Box<Any>")
-            .join(sess, incr_comp_session, outputs, crate_info)
+    ) -> Box<dyn Any> {
+        Box::new(
+            ongoing_codegen
+                .downcast::<rustc_codegen_ssa::back::write::OngoingCodegen<LlvmCodegenBackend>>()
+                .expect("Expected LlvmCodegenBackend's OngoingCodegen, found Box<Any>")
+                .join(sess, incr_comp_session, outputs, crate_info),
+        )
     }
 
     fn post_codegen_metrics(&self, sess: &Session, outputs: &OutputFilenames) {
@@ -463,7 +464,7 @@ impl CodegenBackend for LlvmCodegenBackend {
     fn link(
         &self,
         sess: &Session,
-        compiled_modules: CompiledModules,
+        compiled_modules: Box<dyn Any>,
         crate_info: CrateInfo,
         metadata: EncodedMetadata,
         outputs: &OutputFilenames,
@@ -477,7 +478,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         link_binary(
             sess,
             &LlvmArchiveBuilderBuilder,
-            compiled_modules,
+            *compiled_modules.downcast().expect("Expected CompiledModules, found Box<Any>"),
             crate_info,
             metadata,
             outputs,
