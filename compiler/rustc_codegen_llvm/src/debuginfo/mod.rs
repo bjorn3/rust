@@ -8,13 +8,15 @@ use std::{iter, ptr};
 use libc::c_uint;
 use metadata::create_subroutine_type;
 use rustc_abi::Size;
-use rustc_codegen_ssa::debuginfo::type_names;
+use rustc_codegen_ssa::debuginfo::{
+    CodegenUnitDebugContext as CodegenUnitDebugContextSsa, type_names,
+};
 use rustc_codegen_ssa::mir::debuginfo::VariableKind;
 use rustc_codegen_ssa::mir::debuginfo::VariableKind::*;
 use rustc_codegen_ssa::traits::*;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::unord::UnordMap;
-use rustc_hir::def_id::{DefId, DefIdMap};
+use rustc_hir::def_id::DefId;
 use rustc_middle::ty::layout::{HasTypingEnv, LayoutOf};
 use rustc_middle::ty::{self, GenericArgs, Instance, Ty, TypeVisitableExt, Unnormalized};
 use rustc_session::Session;
@@ -52,11 +54,12 @@ mod utils;
 
 /// A context object for maintaining all state needed by the debuginfo module.
 pub(crate) struct CodegenUnitDebugContext<'ll, 'tcx> {
+    inner: CodegenUnitDebugContextSsa<'tcx, CodegenCx<'ll, 'tcx>>,
+
     builder: DIBuilderBox<'ll>,
     created_files: RefCell<UnordMap<Option<(StableSourceFileId, SourceFileHash)>, &'ll DIFile>>,
     type_map: metadata::TypeMap<'ll, 'tcx>,
     adt_stack: RefCell<Vec<(DefId, GenericArgs<'tcx>)>>,
-    namespace_map: RefCell<DefIdMap<&'ll DIScope>>,
     recursion_marker_type: OnceCell<&'ll DIType>,
 
     /// A cache that lets different functions (within this CGU) that contain the same inlined
@@ -130,11 +133,11 @@ impl<'ll, 'tcx> CodegenUnitDebugContext<'ll, 'tcx> {
         let builder = DIBuilderBox::new(llmod);
         // DIBuilder inherits context from the module, so we'd better use the same one
         CodegenUnitDebugContext {
+            inner: CodegenUnitDebugContextSsa::default(),
             builder,
             created_files: Default::default(),
             type_map: Default::default(),
             adt_stack: Default::default(),
-            namespace_map: Default::default(),
             recursion_marker_type: OnceCell::new(),
             inlined_function_scopes: Default::default(),
             params_seen: Default::default(),
@@ -393,12 +396,12 @@ impl<'ll, 'tcx> DebugInfoBuilderMethods<'tcx> for Builder<'_, 'll, 'tcx> {
                     if cx.sess().opts.debuginfo == DebugInfo::Full && !impl_self_ty.has_param() {
                         return (type_di_node(cx, impl_self_ty), true);
                     } else {
-                        return (namespace::item_namespace(cx, def.did()), false);
+                        return (debug_context(cx).inner.item_namespace(cx, def.did()), false);
                     }
                 }
             }
 
-            let scope = namespace::item_namespace(
+            let scope = debug_context(cx).inner.item_namespace(
                 cx,
                 DefId {
                     krate: instance.def_id().krate,
@@ -804,6 +807,18 @@ impl<'ll> CodegenCx<'ll, '_> {
 }
 
 impl<'ll, 'tcx> DebugInfoCodegenMethods<'tcx> for CodegenCx<'ll, 'tcx> {
+    fn create_namespace(&self, parent_scope: Option<Self::DIScope>, name: &str) -> Self::DIScope {
+        unsafe {
+            llvm::LLVMDIBuilderCreateNameSpace(
+                DIB(self),
+                parent_scope,
+                name.as_ptr(),
+                name.len(),
+                llvm::FALSE, // ExportSymbols (only relevant for C++ anonymous namespaces)
+            )
+        }
+    }
+
     fn create_vtable_debuginfo(
         &self,
         ty: Ty<'tcx>,
