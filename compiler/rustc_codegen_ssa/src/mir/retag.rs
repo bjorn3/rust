@@ -18,9 +18,7 @@ use crate::common::IntPredicate;
 use crate::mir::operand::{OperandRef, OperandRefBuilder, OperandValue};
 use crate::mir::place::PlaceRef;
 use crate::mir::{FunctionCx, bug};
-use crate::traits::{
-    BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods, StaticCodegenMethods,
-};
+use crate::traits::{BaseTypeCodegenMethods, BuilderMethods, ConstCodegenMethods};
 use crate::{RetagFlags, RetagInfo};
 
 pub(crate) fn rvalue_needs_retag(rvalue: &Rvalue<'_>) -> bool {
@@ -373,7 +371,7 @@ impl<'a, 'tcx, V> RetagPlan<V> {
         let global_alloc = tcx.global_alloc(alloc_id);
         let global_mem = global_alloc.unwrap_memory();
 
-        bx.cx().static_addr_of(global_mem, None)
+        bx.get_anon_static_addr(global_mem)
     }
 }
 

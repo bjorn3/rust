@@ -496,6 +496,7 @@ impl<'gcc, 'tcx> BackendTypes for CodegenCx<'gcc, 'tcx> {
     type Funclet = (); // FIXME(antoyo)
     type PhiBuilder = PhiBuilder<'gcc>;
 
+    type Vtable = RValue<'gcc>;
     type Value = RValue<'gcc>;
     type Type = Type<'gcc>;
     type FunctionSignature = Type<'gcc>;

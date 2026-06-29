@@ -154,6 +154,7 @@ impl<'ll, CX: Borrow<SCx<'ll>>> BackendTypes for GenericCx<'ll, CX> {
     type Funclet = Funclet<'ll>;
     type PhiBuilder = PhiBuilder<'ll>;
 
+    type Vtable = Value<'ll>;
     type Value = Value<'ll>;
     type Type = Type<'ll>;
     type FunctionSignature = FunctionSignature<'ll>;
