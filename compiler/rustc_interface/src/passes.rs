@@ -870,7 +870,9 @@ pub fn write_interface<'tcx>(tcx: TyCtxt<'tcx>) {
     }
 }
 
-pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
+pub fn finish_and_emit_metadata<'tcx>(
+    tcx: TyCtxt<'tcx>,
+) -> Result<EncodedMetadata, ErrorGuaranteed> {
     // Hook for tests.
     if let Some((def_id, _)) = tcx.entry_fn(())
         && find_attr!(tcx, def_id, RustcDelayedBugFromInsideQuery)
@@ -878,19 +880,16 @@ pub fn finish_and_emit_metadata<'tcx>(tcx: TyCtxt<'tcx>) -> EncodedMetadata {
         tcx.ensure_ok().trigger_delayed_bug(def_id);
     }
 
+    tcx.ensure_ok().required_analysis(());
+
     // Don't encode metadata or do code generation if there were any errors.
     // Likewise if there were any delayed bugs, because both will likely cause
     // more ICEs, obscuring the original problem.
     if let Some(guar) = tcx.sess.dcx().has_errors_or_delayed_bugs() {
-        guar.raise_fatal();
+        return Err(guar);
     }
 
-    let metadata = match rustc_metadata::fs::encode_and_write_metadata(tcx) {
-        Ok(metadata) => metadata,
-        Err(guar) => guar.raise_fatal(),
-    };
-
-    metadata
+    rustc_metadata::fs::encode_and_write_metadata(tcx)
 }
 
 pub static DEFAULT_QUERY_PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {

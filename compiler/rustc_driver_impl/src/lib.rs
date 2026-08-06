@@ -323,6 +323,8 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
                 return None;
             }
 
+            let metadata = passes::finish_and_emit_metadata(tcx);
+
             rustc_interface::passes::full_analysis(tcx);
 
             if callbacks.after_analysis(compiler, tcx) == Compilation::Stop {
@@ -335,7 +337,11 @@ pub fn compiler_entrypoint(at_args: &[String], callbacks: &mut (dyn Callbacks + 
                 }
             }
 
-            let metadata = passes::finish_and_emit_metadata(tcx);
+            let metadata = match metadata {
+                Ok(metadata) => metadata,
+                Err(guar) => guar.raise_fatal(),
+            };
+
             let linker = Linker::codegen_and_build_linker(tcx, codegen_backend, metadata);
 
             if let Some(metrics_dir) = &sess.opts.unstable_opts.metrics_dir {
