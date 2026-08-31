@@ -1156,6 +1156,14 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
     //
     // This improves performance by allowing lock-free access to them.
     tcx.untracked().definitions.freeze();
+}
+
+/// Runs the type-checking, region checking and other miscellaneous analysis
+/// passes on the crate.
+pub fn full_analysis(tcx: TyCtxt<'_>) {
+    tcx.ensure_ok().required_analysis(());
+
+    let sess = tcx.sess;
 
     sess.time("MIR_checking", || {
         tcx.par_hir_body_owners(|def_id| {
@@ -1204,14 +1212,6 @@ fn run_required_analyses(tcx: TyCtxt<'_>, (): ()) {
 
     sess.time("layout_testing", || layout_test::test_layout(tcx));
     sess.time("abi_testing", || abi_test::test_abi(tcx));
-}
-
-/// Runs the type-checking, region checking and other miscellaneous analysis
-/// passes on the crate.
-pub fn full_analysis(tcx: TyCtxt<'_>) {
-    tcx.ensure_ok().required_analysis(());
-
-    let sess = tcx.sess;
 
     // Avoid overwhelming user with errors if borrow checking failed.
     // I'm not sure how helpful this is, to be honest, but it avoids a

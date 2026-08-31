@@ -36,23 +36,5 @@ error: could not determine the target branch for this `#[const_continue]`
 LL |                         break 'blk Self::N;
    |                                    ^^^^^^^ this value is too generic
 
-error: could not determine the target branch for this `#[const_continue]`
-  --> $DIR/suggest-const-item.rs:119:36
-   |
-LL |                         break 'blk Self::L;
-   |                                    ^^^^^^^ this value is too generic
-
-error: could not determine the target branch for this `#[const_continue]`
-  --> $DIR/suggest-const-item.rs:139:32
-   |
-LL |                     break 'blk SIZE_OF::<T>;
-   |                                ^^^^^^^^^^^^ this value is too generic
-
-error: could not determine the target branch for this `#[const_continue]`
-  --> $DIR/suggest-const-item.rs:167:32
-   |
-LL |                     break 'blk <() as Trait<T>>::Y;
-   |                                ^^^^^^^^^^^^^^^^^^^ this value is too generic
-
-error: aborting due to 8 previous errors
+error: aborting due to 5 previous errors
 
