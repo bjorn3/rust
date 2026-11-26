@@ -23,7 +23,7 @@ use rustc_codegen_ssa::{
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
 use rustc_metadata::EncodedMetadata;
-use rustc_middle::dep_graph::{IncrCompSession, WorkProductMap};
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{JobsMode, LtoCli, OptLevel, OutputFilenames, PrintKind, PrintRequest};
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
@@ -121,7 +121,7 @@ impl WriteBackendMethods for LlvmCodegenBackend {
     fn run_thin_lto(
         sess: &Session,
         cgcx: &CodegenContext,
-        incr_comp_session: Option<(&IncrCompSession, &WorkProductMap)>,
+        incr_comp_session: Option<&IncrCompSession>,
         exported_symbols_for_lto: &[String],
         each_linked_rlib_for_lto: &[PathBuf],
         modules: Vec<ThinLtoInput<Self>>,
@@ -423,7 +423,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         &self,
         ongoing_codegen: Box<dyn Any>,
         sess: &Session,
-        incr_comp_session: Option<(&mut IncrCompSession, &WorkProductMap)>,
+        incr_comp_session: Option<&mut IncrCompSession>,
         crate_info: &CrateInfo,
     ) -> CompiledModules {
         ongoing_codegen

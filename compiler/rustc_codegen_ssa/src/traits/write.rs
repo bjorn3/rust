@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use std::path::PathBuf;
 
 use rustc_data_structures::profiling::SelfProfilerRef;
-use rustc_middle::dep_graph::{IncrCompSession, WorkProductMap};
+use rustc_middle::dep_graph::IncrCompSession;
 use rustc_session::Session;
 
 use crate::back::lto::ThinModule;
@@ -45,7 +45,7 @@ pub trait WriteBackendMethods: Clone + 'static {
     fn run_thin_lto(
         sess: &Session,
         cgcx: &CodegenContext,
-        incr_comp_session: Option<(&IncrCompSession, &WorkProductMap)>,
+        incr_comp_session: Option<&IncrCompSession>,
         exported_symbols_for_lto: &[String],
         each_linked_rlib_for_lto: &[PathBuf],
         modules: Vec<ThinLtoInput<Self>>,
