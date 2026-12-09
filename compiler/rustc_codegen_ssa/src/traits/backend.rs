@@ -112,6 +112,9 @@ pub trait CodegenBackend {
         incr_comp_session: Option<&mut IncrCompSession>,
     ) -> Box<dyn Any>;
 
+    fn serialize_pending_lto(&self, pending_lto: Box<dyn Any>) -> Vec<u8>;
+    fn deserialize_pending_lto(&self, data: &[u8]) -> Box<dyn Any>;
+
     /// This is called on the returned `Box<dyn Any>` from [`join_codegen`](Self::join_codegen).
     fn perform_lto(
         &self,

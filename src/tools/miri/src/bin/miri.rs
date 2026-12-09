@@ -264,6 +264,14 @@ impl CodegenBackend for MiriCodegenBackend {
         self.dummy.join_codegen(ongoing_codegen, sess, incr_comp_session)
     }
 
+    fn serialize_pending_lto(&self, pending_lto: Box<dyn Any>) -> Vec<u8> {
+        self.dummy.serialize_pending_lto(pending_lto)
+    }
+
+    fn deserialize_pending_lto(&self, data: &[u8]) -> Box<dyn Any> {
+        self.dummy.deserialize_pending_lto(data)
+    }
+
     fn perform_lto(
         &self,
         pending_lto: Box<dyn Any>,

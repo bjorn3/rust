@@ -46,6 +46,14 @@ impl CodegenBackend for TheBackend {
             .expect("in join_codegen: ongoing_codegen is not a CompiledModules")
     }
 
+    fn serialize_pending_lto(&self, _pending_lto: Box<dyn Any>) -> Vec<u8> {
+        unreachable!();
+    }
+
+    fn deserialize_pending_lto(&self, _data: &[u8]) -> Box<dyn Any> {
+        unreachable!()
+    }
+
     fn perform_lto(
         &self,
         _pending_lto: Box<dyn Any>,
