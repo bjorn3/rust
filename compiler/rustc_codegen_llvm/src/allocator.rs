@@ -1,14 +1,10 @@
 use libc::c_uint;
-use rustc_ast::expand::allocator::{
-    AllocatorMethod, AllocatorTy, NO_ALLOC_SHIM_IS_UNSTABLE, SpecialAllocatorMethod,
-    default_fn_name, global_fn_name,
-};
-use rustc_codegen_ssa::traits::BaseTypeCodegenMethods as _;
+use rustc_ast::expand::allocator::{AllocatorTy, SpecialAllocatorMethod};
+use rustc_codegen_ssa::traits::{AllocatorShimMethod, BaseTypeCodegenMethods as _};
 use rustc_middle::middle::codegen_fn_attrs::{CodegenFnAttrFlags, CodegenFnAttrs};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::DebugInfo;
 use rustc_span::bug;
-use rustc_symbol_mangling::mangle_internal_symbol;
 
 use crate::attributes::llfn_attrs_from_instance;
 use crate::builder::SBuilder;
@@ -21,7 +17,8 @@ pub(crate) unsafe fn codegen(
     tcx: TyCtxt<'_>,
     cx: SimpleCx<'_>,
     module_name: &str,
-    methods: &[AllocatorMethod],
+    methods: &[AllocatorShimMethod],
+    no_alloc_shim_is_unstable: &str,
 ) {
     let usize = match tcx.sess.target.pointer_width {
         16 => cx.type_i16(),
@@ -62,9 +59,6 @@ pub(crate) unsafe fn codegen(
             }
         };
 
-        let from_name = mangle_internal_symbol(tcx, &global_fn_name(method.name));
-        let to_name = mangle_internal_symbol(tcx, &default_fn_name(method.name));
-
         let alloc_attr_flag = match method.special {
             Some(SpecialAllocatorMethod::Alloc) => CodegenFnAttrFlags::ALLOCATOR,
             Some(SpecialAllocatorMethod::Dealloc) => CodegenFnAttrFlags::DEALLOCATOR,
@@ -78,8 +72,8 @@ pub(crate) unsafe fn codegen(
         create_wrapper_function(
             tcx,
             &cx,
-            &from_name,
-            Some(&to_name),
+            &method.from,
+            Some(&method.to),
             &args,
             output,
             no_return,
@@ -91,7 +85,7 @@ pub(crate) unsafe fn codegen(
     create_wrapper_function(
         tcx,
         &cx,
-        &mangle_internal_symbol(tcx, NO_ALLOC_SHIM_IS_UNSTABLE),
+        no_alloc_shim_is_unstable,
         None,
         &[],
         None,

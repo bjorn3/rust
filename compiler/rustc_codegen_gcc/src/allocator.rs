@@ -1,25 +1,24 @@
 #[cfg(feature = "master")]
 use gccjit::FnAttribute;
 use gccjit::{Context, FunctionType, ToRValue, Type};
-use rustc_ast::expand::allocator::{
-    AllocatorMethod, AllocatorTy, NO_ALLOC_SHIM_IS_UNSTABLE, default_fn_name, global_fn_name,
-};
-use rustc_middle::ty::TyCtxt;
+use rustc_ast::expand::allocator::AllocatorTy;
+use rustc_codegen_ssa::traits::AllocatorShimMethod;
+use rustc_session::Session;
 use rustc_span::bug;
-use rustc_symbol_mangling::mangle_internal_symbol;
 
 use crate::GccContext;
 #[cfg(feature = "master")]
 use crate::base::symbol_visibility_to_gcc;
 
 pub(crate) unsafe fn codegen(
-    tcx: TyCtxt<'_>,
+    sess: &Session,
     mods: &mut GccContext,
     _module_name: &str,
-    methods: &[AllocatorMethod],
+    methods: &[AllocatorShimMethod],
+    no_alloc_shim_is_unstable: &str,
 ) {
     let context = &mods.context;
-    let usize = match tcx.sess.target.pointer_width {
+    let usize = match sess.target.pointer_width {
         16 => context.new_type::<u16>(),
         32 => context.new_type::<u32>(),
         64 => context.new_type::<u64>(),
@@ -52,24 +51,15 @@ pub(crate) unsafe fn codegen(
                 panic!("invalid allocator output")
             }
         };
-        let from_name = mangle_internal_symbol(tcx, &global_fn_name(method.name));
-        let to_name = mangle_internal_symbol(tcx, &default_fn_name(method.name));
 
-        create_wrapper_function(tcx, context, &from_name, Some(&to_name), &types, output);
+        create_wrapper_function(sess, context, &method.from, Some(&method.to), &types, output);
     }
 
-    create_wrapper_function(
-        tcx,
-        context,
-        &mangle_internal_symbol(tcx, NO_ALLOC_SHIM_IS_UNSTABLE),
-        None,
-        &[],
-        None,
-    );
+    create_wrapper_function(sess, context, no_alloc_shim_is_unstable, None, &[], None);
 }
 
 fn create_wrapper_function(
-    tcx: TyCtxt<'_>,
+    sess: &Session,
     context: &Context<'_>,
     from_name: &str,
     to_name: Option<&str>,
@@ -94,10 +84,10 @@ fn create_wrapper_function(
 
     #[cfg(feature = "master")]
     func.add_attribute(FnAttribute::Visibility(symbol_visibility_to_gcc(
-        tcx.sess.default_visibility(),
+        sess.default_visibility(),
     )));
 
-    if tcx.sess.must_emit_unwind_tables() {
+    if sess.must_emit_unwind_tables() {
         // FIXME(antoyo): emit unwind tables.
     }
 

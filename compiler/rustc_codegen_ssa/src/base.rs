@@ -6,8 +6,8 @@ use std::{cmp, iter};
 use itertools::Itertools;
 use rustc_abi::FIRST_VARIANT;
 use rustc_ast::expand::allocator::{
-    ALLOC_ERROR_HANDLER, ALLOCATOR_METHODS, AllocatorKind, AllocatorMethod, AllocatorMethodInput,
-    AllocatorTy,
+    ALLOC_ERROR_HANDLER, ALLOCATOR_METHODS, AllocatorKind, AllocatorMethodInput, AllocatorTy,
+    NO_ALLOC_SHIM_IS_UNSTABLE, default_fn_name, global_fn_name,
 };
 use rustc_attr_ir::lang_items::LangItem;
 use rustc_attr_ir::target::Target;
@@ -690,18 +690,25 @@ pub(crate) fn needs_allocator_shim_for_linking(
     !any_dynamic_crate
 }
 
-pub fn allocator_shim_contents(tcx: TyCtxt<'_>, kind: AllocatorKind) -> Vec<AllocatorMethod> {
+pub fn allocator_shim_contents(tcx: TyCtxt<'_>, kind: AllocatorKind) -> Vec<AllocatorShimMethod> {
     let mut methods = Vec::new();
 
     if kind == AllocatorKind::Default {
-        methods.extend(ALLOCATOR_METHODS.into_iter().copied());
+        methods.extend(ALLOCATOR_METHODS.into_iter().map(|method| AllocatorShimMethod {
+            from: mangle_internal_symbol(tcx, &global_fn_name(method.name)),
+            to: mangle_internal_symbol(tcx, &default_fn_name(method.name)),
+            special: method.special,
+            inputs: method.inputs,
+            output: method.output,
+        }));
     }
 
     // If the return value of allocator_kind_for_codegen is Some then
     // alloc_error_handler_kind must also be Some.
     if tcx.alloc_error_handler_kind(()).unwrap() == AllocatorKind::Default {
-        methods.push(AllocatorMethod {
-            name: ALLOC_ERROR_HANDLER,
+        methods.push(AllocatorShimMethod {
+            from: mangle_internal_symbol(tcx, &global_fn_name(ALLOC_ERROR_HANDLER)),
+            to: mangle_internal_symbol(tcx, &default_fn_name(ALLOC_ERROR_HANDLER)),
             special: None,
             inputs: &[AllocatorMethodInput { name: "layout", ty: AllocatorTy::Layout }],
             output: AllocatorTy::Never,
@@ -750,8 +757,12 @@ pub fn codegen_crate<
         let llmod_id = tcx.build_cgu_name(LOCAL_CRATE, &["crate"], Some("allocator")).to_string();
 
         tcx.sess.time("write_allocator_module", || {
-            let module =
-                backend.codegen_allocator(tcx, &llmod_id, &allocator_shim_contents(tcx, kind));
+            let module = backend.codegen_allocator(
+                tcx,
+                &llmod_id,
+                &allocator_shim_contents(tcx, kind),
+                &mangle_internal_symbol(tcx, NO_ALLOC_SHIM_IS_UNSTABLE),
+            );
             Some(ModuleCodegen::new_allocator(llmod_id, module))
         })
     } else {

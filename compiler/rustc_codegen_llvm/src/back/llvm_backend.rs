@@ -9,13 +9,14 @@ use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::ptr;
 
-use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
     CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryConfig,
     TargetMachineFactoryFn, ThinLtoInput,
 };
-use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
+use rustc_codegen_ssa::traits::{
+    AllocatorShimMethod, CodegenBackend, ExtraBackendMethods, WriteBackendMethods,
+};
 use rustc_codegen_ssa::{
     CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
     target_features,
@@ -62,12 +63,13 @@ impl ExtraBackendMethods for LlvmCodegenBackend {
         &self,
         tcx: TyCtxt<'tcx>,
         module_name: &str,
-        methods: &[AllocatorMethod],
+        methods: &[AllocatorShimMethod],
+        no_alloc_shim_is_unstable: &str,
     ) -> ModuleLlvm {
         let module_llvm = ModuleLlvm::new_metadata(tcx, module_name);
         module_llvm.with_module_refs(|ModuleRefs { llcx, llmod, .. }| {
             let cx = SimpleCx::new(llmod, llcx, tcx.data_layout.pointer_size());
-            unsafe { allocator::codegen(tcx, cx, module_name, methods) };
+            unsafe { allocator::codegen(tcx, cx, module_name, methods, no_alloc_shim_is_unstable) };
         });
         module_llvm
     }

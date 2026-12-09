@@ -2,7 +2,7 @@ use std::collections::hash_map::Entry::*;
 
 use object::pe;
 use rustc_abi::{CanonAbi, ExternAbi};
-use rustc_ast::expand::allocator::{AllocatorKind, NO_ALLOC_SHIM_IS_UNSTABLE, global_fn_name};
+use rustc_ast::expand::allocator::{AllocatorKind, NO_ALLOC_SHIM_IS_UNSTABLE};
 use rustc_crate_store::CrateDepKind;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_data_structures::unord::UnordMap;
@@ -615,7 +615,7 @@ pub(crate) fn allocator_shim_symbols(
 ) -> impl Iterator<Item = (String, SymbolExportKind)> {
     allocator_shim_contents(tcx, kind)
         .into_iter()
-        .map(move |method| mangle_internal_symbol(tcx, global_fn_name(method.name).as_str()))
+        .map(move |method| method.from)
         .chain([mangle_internal_symbol(tcx, NO_ALLOC_SHIM_IS_UNSTABLE)])
         .map(move |symbol_name| {
             let exported_symbol = ExportedSymbol::NoDefId(SymbolName::new(tcx, &symbol_name));

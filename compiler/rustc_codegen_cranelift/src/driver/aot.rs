@@ -9,13 +9,12 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_attr_ir::Linkage as RLinkage;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
     CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryFn, ThinLtoInput,
 };
-use rustc_codegen_ssa::traits::{ExtraBackendMethods, WriteBackendMethods};
+use rustc_codegen_ssa::traits::{AllocatorShimMethod, ExtraBackendMethods, WriteBackendMethods};
 use rustc_codegen_ssa::{CachedModuleCodegen, CompiledModule, ModuleCodegen, ModuleKind};
 use rustc_data_structures::profiling::SelfProfilerRef;
 use rustc_errors::{DiagCtxt, DiagCtxtHandle};
@@ -277,10 +276,11 @@ impl ExtraBackendMethods for AotDriver {
         &self,
         tcx: TyCtxt<'tcx>,
         module_name: &str,
-        methods: &[AllocatorMethod],
+        methods: &[AllocatorShimMethod],
+        no_alloc_shim_is_unstable: &str,
     ) -> Self::Module {
         let mut allocator_module = make_module(tcx, module_name);
-        crate::allocator::codegen(tcx, &mut allocator_module.module, methods);
+        crate::allocator::codegen(&mut allocator_module.module, methods, no_alloc_shim_is_unstable);
         allocator_module
     }
 

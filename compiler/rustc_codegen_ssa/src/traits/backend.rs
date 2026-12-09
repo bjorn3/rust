@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::hash::Hash;
 
-use rustc_ast::expand::allocator::AllocatorMethod;
+use rustc_ast::expand::allocator::{AllocatorMethodInput, AllocatorTy, SpecialAllocatorMethod};
 use rustc_data_structures::sync::{DynSend, DynSync};
 use rustc_metadata::EncodedMetadata;
 use rustc_metadata::creader::MetadataLoaderDyn;
@@ -143,6 +143,16 @@ pub trait CodegenBackend {
     }
 }
 
+/// A method that will be codegened in the allocator shim.
+#[derive(Debug)]
+pub struct AllocatorShimMethod {
+    pub from: String,
+    pub to: String,
+    pub special: Option<SpecialAllocatorMethod>,
+    pub inputs: &'static [AllocatorMethodInput],
+    pub output: AllocatorTy,
+}
+
 pub trait ExtraBackendMethods: Send + Sync + DynSend + DynSync {
     type Module;
 
@@ -150,7 +160,8 @@ pub trait ExtraBackendMethods: Send + Sync + DynSend + DynSync {
         &self,
         tcx: TyCtxt<'tcx>,
         module_name: &str,
-        methods: &[AllocatorMethod],
+        methods: &[AllocatorShimMethod],
+        no_alloc_shim_is_unstable: &str,
     ) -> Self::Module;
 
     /// This generates the codegen unit and returns it along with

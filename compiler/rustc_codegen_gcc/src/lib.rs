@@ -77,14 +77,15 @@ use std::{env, fs};
 #[cfg(feature = "master")]
 use gccjit::TargetInfo;
 use gccjit::{CType, Context, OptimizationLevel};
-use rustc_ast::expand::allocator::AllocatorMethod;
 use rustc_codegen_ssa::back::lto::ThinModule;
 use rustc_codegen_ssa::back::write::{
     CodegenContext, FatLtoInput, ModuleConfig, SharedEmitter, TargetMachineFactoryFn, ThinLtoInput,
 };
 use rustc_codegen_ssa::base::codegen_crate;
 use rustc_codegen_ssa::target_features::{self, rust_target_features};
-use rustc_codegen_ssa::traits::{CodegenBackend, ExtraBackendMethods, WriteBackendMethods};
+use rustc_codegen_ssa::traits::{
+    AllocatorShimMethod, CodegenBackend, ExtraBackendMethods, WriteBackendMethods,
+};
 use rustc_codegen_ssa::{
     CachedModuleCodegen, CompiledModule, CompiledModules, CrateInfo, ModuleCodegen, TargetConfig,
 };
@@ -352,7 +353,8 @@ impl ExtraBackendMethods for GccCodegenBackend {
         &self,
         tcx: TyCtxt<'_>,
         module_name: &str,
-        methods: &[AllocatorMethod],
+        methods: &[AllocatorShimMethod],
+        no_alloc_shim_is_unstable: &str,
     ) -> Self::Module {
         let mut mods = GccContext {
             context: Arc::new(SyncContext::new(gcc_util::new_context(tcx.sess))),
@@ -363,7 +365,13 @@ impl ExtraBackendMethods for GccCodegenBackend {
         };
 
         unsafe {
-            allocator::codegen(tcx, &mut mods, module_name, methods);
+            allocator::codegen(
+                tcx.sess,
+                &mut mods,
+                module_name,
+                methods,
+                no_alloc_shim_is_unstable,
+            );
         }
         mods
     }

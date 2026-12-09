@@ -2,14 +2,16 @@
 // Adapted from rustc
 
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use rustc_ast::expand::allocator::{
-    AllocatorMethod, AllocatorTy, NO_ALLOC_SHIM_IS_UNSTABLE, default_fn_name, global_fn_name,
-};
-use rustc_symbol_mangling::mangle_internal_symbol;
+use rustc_ast::expand::allocator::AllocatorTy;
+use rustc_codegen_ssa::traits::AllocatorShimMethod;
 
 use crate::prelude::*;
 
-pub(crate) fn codegen(tcx: TyCtxt<'_>, module: &mut dyn Module, methods: &[AllocatorMethod]) {
+pub(crate) fn codegen(
+    module: &mut dyn Module,
+    methods: &[AllocatorShimMethod],
+    no_alloc_shim_is_unstable: &str,
+) {
     let usize_ty = module.target_config().pointer_type();
 
     for method in methods {
@@ -42,12 +44,7 @@ pub(crate) fn codegen(tcx: TyCtxt<'_>, module: &mut dyn Module, methods: &[Alloc
             params: arg_tys.iter().cloned().map(AbiParam::new).collect(),
             returns: output.into_iter().map(AbiParam::new).collect(),
         };
-        crate::common::create_wrapper_function(
-            module,
-            sig,
-            &mangle_internal_symbol(tcx, &global_fn_name(method.name)),
-            &mangle_internal_symbol(tcx, &default_fn_name(method.name)),
-        );
+        crate::common::create_wrapper_function(module, sig, &method.from, &method.to);
     }
 
     {
@@ -56,13 +53,8 @@ pub(crate) fn codegen(tcx: TyCtxt<'_>, module: &mut dyn Module, methods: &[Alloc
             params: vec![],
             returns: vec![],
         };
-        let func_id = module
-            .declare_function(
-                &mangle_internal_symbol(tcx, NO_ALLOC_SHIM_IS_UNSTABLE),
-                Linkage::Export,
-                &sig,
-            )
-            .unwrap();
+        let func_id =
+            module.declare_function(no_alloc_shim_is_unstable, Linkage::Export, &sig).unwrap();
 
         let mut ctx = Context::new();
         ctx.func.signature = sig;
