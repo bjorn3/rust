@@ -1062,6 +1062,7 @@ impl CrateInfo {
         let n_crates = crates.len();
         let mut info = CrateInfo {
             target_cpu,
+            local_crate_id: tcx.stable_crate_id(LOCAL_CRATE),
             backend_target_features: tcx.sess.backend_target_features.clone(),
             crate_types,
             exported_symbols,

@@ -36,10 +36,10 @@ use rustc_middle::ty::TyCtxt;
 use rustc_middle::util::Providers;
 use rustc_serialize::opaque::{FileEncoder, MemDecoder};
 use rustc_serialize::{Decodable, Decoder, Encodable, Encoder};
-use rustc_session::Session;
 use rustc_session::config::OutputFilenames;
 use rustc_session::output::OutputType;
-use rustc_span::{Span, Symbol};
+use rustc_session::{Session, StableCrateId};
+use rustc_span::{Span, SpanDecoder, SpanEncoder, Symbol};
 use rustc_structures::{CrateType, NativeLibKind};
 
 pub mod assert_module_sources;
@@ -238,6 +238,7 @@ pub struct EiiLinkageInfo {
 #[derive(Clone, Debug, Encodable, Decodable)]
 pub struct CrateInfo {
     pub target_cpu: String,
+    pub local_crate_id: StableCrateId,
     /// Used for the linker.
     pub backend_target_features: Vec<String>,
     pub crate_types: Vec<CrateType>,
@@ -308,11 +309,44 @@ pub fn provide(providers: &mut Providers) {
 const RLINK_VERSION: u32 = 1;
 const RLINK_MAGIC: &[u8] = b"rustlink";
 
+pub enum Rlink<'a> {
+    Regular(CompiledModules),
+    RegularBorrowed(&'a CompiledModules),
+    Lto(Vec<u8>),
+}
+
+impl<E: SpanEncoder> Encodable<E> for Rlink<'_> {
+    fn encode(&self, s: &mut E) {
+        s.emit_u8(match *self {
+            Rlink::Regular(_) | Rlink::RegularBorrowed(_) => 0,
+            Rlink::Lto(_) => 1,
+        });
+        match self {
+            Rlink::Regular(compiled_modules) => Encodable::<E>::encode(compiled_modules, s),
+            Rlink::RegularBorrowed(compiled_modules) => Encodable::<E>::encode(compiled_modules, s),
+            Rlink::Lto(pending_lto) => Encodable::<E>::encode(pending_lto, s),
+        }
+    }
+}
+
+impl<D: SpanDecoder> Decodable<D> for Rlink<'static> {
+    fn decode(d: &mut D) -> Self {
+        match d.read_u8() {
+            0 => Rlink::Regular(Decodable::decode(d)),
+            1 => Rlink::Lto(Decodable::decode(d)),
+            n => panic!(
+                "invalid enum variant tag while decoding `Rlink`, expected 0..2, actual {}",
+                n
+            ),
+        }
+    }
+}
+
 impl CompiledModules {
     pub fn serialize_rlink(
         sess: &Session,
         rlink_file: &Path,
-        compiled_modules: &CompiledModules,
+        compiled_modules: &Rlink<'_>,
         crate_info: &CrateInfo,
         metadata: &EncodedMetadata,
         outputs: &OutputFilenames,
@@ -333,7 +367,7 @@ impl CompiledModules {
     pub fn deserialize_rlink(
         sess: &Session,
         data: Vec<u8>,
-    ) -> Result<(Self, CrateInfo, EncodedMetadata, OutputFilenames), CodegenError> {
+    ) -> Result<(Rlink<'static>, CrateInfo, EncodedMetadata, OutputFilenames), CodegenError> {
         // The Decodable machinery is not used here because it panics if the input data is invalid
         // and because its internal representation may change.
         if !data.starts_with(RLINK_MAGIC) {
@@ -363,7 +397,7 @@ impl CompiledModules {
             });
         }
 
-        let compiled_modules = CompiledModules::decode(&mut decoder);
+        let compiled_modules = Rlink::decode(&mut decoder);
         let crate_info = CrateInfo::decode(&mut decoder);
         let metadata = EncodedMetadata::decode(&mut decoder);
         let outputs = OutputFilenames::decode(&mut decoder);
