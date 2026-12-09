@@ -332,6 +332,17 @@ impl CodegenBackend for GccCodegenBackend {
             .join(sess, incr_comp_session)
     }
 
+    fn serialize_pending_lto(&self, pending_lto: Box<dyn Any>) -> Vec<u8> {
+        pending_lto
+            .downcast::<PendingLto<GccCodegenBackend>>()
+            .expect("Expected GccCodegenBackend's PendingLto, found Box<Any>")
+            .serialize_pending_lto()
+    }
+
+    fn deserialize_pending_lto(&self, data: &[u8]) -> Box<dyn Any> {
+        Box::new(PendingLto::<GccCodegenBackend>::deserialize_pending_lto(data))
+    }
+
     fn perform_lto(
         &self,
         pending_lto: Box<dyn Any>,

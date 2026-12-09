@@ -21,6 +21,9 @@ use rustc_macros::{Decodable, Encodable};
 use rustc_metadata::fs::copy_to_stdout;
 use rustc_middle::dep_graph::{BorrowedIncrCompSession, IncrCompSession};
 use rustc_middle::ty::TyCtxt;
+use rustc_serialize::opaque::MemDecoder;
+use rustc_serialize::opaque::mem_encoder::MemEncoder;
+use rustc_serialize::{Decodable, Decoder, Encodable};
 use rustc_session::Session;
 use rustc_session::config::{
     self, JobsMode, Lto, OptimizationObjective, OutFileName, OutputFilenames, Passes,
@@ -28,7 +31,9 @@ use rustc_session::config::{
 };
 use rustc_session::output::OutputType;
 use rustc_span::source_map::SourceMap;
-use rustc_span::{BytePos, FileName, InnerSpan, Span, SyntaxContext, bug};
+use rustc_span::{
+    BytePos, FileName, InnerSpan, Span, SpanDecoder, SpanEncoder, SyntaxContext, bug,
+};
 use rustc_structures::CrateType;
 use rustc_target::spec::{MergeFunctions, SanitizerSet};
 use tracing::debug;
@@ -204,7 +209,7 @@ impl ModuleConfig {
             emit_pre_lto_bc: if_regular!(
                 save_temps || need_pre_lto_bitcode_for_incr_comp(sess),
                 false
-            ),
+            ) || sess.opts.unstable_opts.link_only,
             emit_bc: if_regular!(
                 save_temps || sess.opts.output_types.contains_key(&OutputType::Bitcode),
                 save_temps
@@ -389,6 +394,36 @@ enum MaybePendingLto<B: WriteBackendMethods> {
     Lto(PendingLto<B>),
 }
 
+impl<B: WriteBackendMethods, D: SpanEncoder> Encodable<D> for MaybePendingLto<B> {
+    fn encode(&self, s: &mut D) {
+        s.emit_u8(match self {
+            MaybePendingLto::NoLto(_) => 0,
+            MaybePendingLto::Lto(_) => 1,
+        });
+        match self {
+            MaybePendingLto::NoLto(compiled_modules) => {
+                compiled_modules.encode(s);
+            }
+            MaybePendingLto::Lto(lto_modules) => {
+                lto_modules.encode(s);
+            }
+        }
+    }
+}
+
+impl<B: WriteBackendMethods, __D: SpanDecoder> Decodable<__D> for MaybePendingLto<B> {
+    fn decode(d: &mut __D) -> Self {
+        match Decoder::read_u8(d) {
+            0 => MaybePendingLto::NoLto(Decodable::decode(d)),
+            1 => MaybePendingLto::Lto(Decodable::decode(d)),
+            n => panic!(
+                "invalid enum variant tag while decoding `MaybeLtoModules`, expected 0..2, actual {}",
+                n
+            ),
+        }
+    }
+}
+
 pub enum PendingLto<B: WriteBackendMethods> {
     FatLto {
         cgcx: CodegenContext,
@@ -399,6 +434,50 @@ pub enum PendingLto<B: WriteBackendMethods> {
         needs_thin_lto: Vec<ThinLtoInput<B>>,
         allocator_module: Option<CompiledModule>,
     },
+}
+
+impl<B: WriteBackendMethods, D: SpanEncoder> Encodable<D> for PendingLto<B> {
+    fn encode(&self, s: &mut D) {
+        s.emit_u8(match self {
+            PendingLto::FatLto { .. } => 0,
+            PendingLto::ThinLto { .. } => 1,
+        });
+        match self {
+            PendingLto::FatLto { cgcx, needs_fat_lto } => {
+                cgcx.encode(s);
+                for input in needs_fat_lto {
+                    input.encode(s);
+                }
+            }
+            PendingLto::ThinLto { cgcx, needs_thin_lto, allocator_module } => {
+                cgcx.encode(s);
+                for input in needs_thin_lto {
+                    input.encode(s);
+                }
+                allocator_module.encode(s);
+            }
+        }
+    }
+}
+
+impl<B: WriteBackendMethods, D: SpanDecoder> Decodable<D> for PendingLto<B> {
+    fn decode(d: &mut D) -> Self {
+        match Decoder::read_u8(d) {
+            0 => PendingLto::FatLto {
+                cgcx: Decodable::decode(d),
+                needs_fat_lto: Decodable::decode(d),
+            },
+            1 => PendingLto::ThinLto {
+                cgcx: Decodable::decode(d),
+                needs_thin_lto: Decodable::decode(d),
+                allocator_module: Decodable::decode(d),
+            },
+            n => panic!(
+                "invalid enum variant tag while decoding `MaybeLtoModules`, expected 0..2, actual {}",
+                n
+            ),
+        }
+    }
 }
 
 fn need_bitcode_in_object(tcx: TyCtxt<'_>) -> bool {
@@ -768,9 +847,68 @@ pub enum FatLtoInput<B: WriteBackendMethods> {
     InMemory(ModuleCodegen<B::Module>),
 }
 
+impl<B: WriteBackendMethods, D: SpanEncoder> Encodable<D> for FatLtoInput<B> {
+    fn encode(&self, s: &mut D) {
+        let data = match self {
+            FatLtoInput::Serialized { name, bitcode_path } => (name, bitcode_path),
+            FatLtoInput::InMemory(_) => {
+                unreachable!("-Zno-link should force writing bitcode to disk");
+            }
+        };
+        data.encode(s)
+    }
+}
+
+impl<D: Decoder, B: WriteBackendMethods> Decodable<D> for FatLtoInput<B> {
+    fn decode(d: &mut D) -> Self {
+        let (name, bitcode_path) = Decodable::decode(d);
+        FatLtoInput::Serialized { name, bitcode_path }
+    }
+}
+
 pub enum ThinLtoInput<B: WriteBackendMethods> {
     Red { name: String, path: Option<PathBuf>, buffer: SerializedModule<B::ModuleBuffer> },
     Green { name: String, bitcode_path: PathBuf },
+}
+
+impl<B: WriteBackendMethods, D: SpanEncoder> Encodable<D> for ThinLtoInput<B> {
+    fn encode(&self, s: &mut D) {
+        s.emit_u8(match self {
+            ThinLtoInput::Red { .. } => 0,
+            ThinLtoInput::Green { .. } => 1,
+        });
+        match self {
+            ThinLtoInput::Red { name, path, buffer: _ } => {
+                name.encode(s);
+                path.as_ref().expect("-Zno-link should force writing bitcode to disk").encode(s);
+            }
+            ThinLtoInput::Green { name, bitcode_path } => {
+                name.encode(s);
+                bitcode_path.encode(s);
+            }
+        }
+    }
+}
+
+impl<B: WriteBackendMethods, D: SpanDecoder> Decodable<D> for ThinLtoInput<B> {
+    fn decode(d: &mut D) -> Self {
+        match Decoder::read_u8(d) {
+            0 => {
+                let name = Decodable::decode(d);
+                let bitcode_path = <PathBuf as Decodable<D>>::decode(d);
+                let buffer = SerializedModule::from_file(&bitcode_path);
+                ThinLtoInput::Red { name, path: Some(bitcode_path), buffer }
+            }
+            1 => ThinLtoInput::Green {
+                name: Decodable::decode(d),
+                bitcode_path: Decodable::decode(d),
+            },
+            n => panic!(
+                "invalid enum variant tag while decoding `ThinLtoInput`, expected 0..2, actual {}",
+                n
+            ),
+        }
+    }
 }
 
 /// Actual LTO type we end up choosing based on multiple factors.
@@ -826,7 +964,7 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
         compute_per_cgu_lto_type(&cgcx.lto, cgcx.use_linker_plugin_lto, &cgcx.crate_types);
 
     // If we're doing some form of incremental LTO then we need to be sure to
-    // save our module to disk first.
+    // save our module to disk first. Same applies for -Zno-link.
     let bitcode = if cgcx.module_config.emit_pre_lto_bc {
         Some(cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name))
     } else {
@@ -2195,6 +2333,16 @@ impl<B: WriteBackendMethods> OngoingCodegen<B> {
 }
 
 impl<B: WriteBackendMethods> PendingLto<B> {
+    pub fn serialize_pending_lto(self) -> Vec<u8> {
+        let mut s = MemEncoder::new();
+        self.encode(&mut s);
+        s.finish()
+    }
+    pub fn deserialize_pending_lto(data: &[u8]) -> Self {
+        let mut d = MemDecoder::new(data, 0).unwrap();
+        Self::decode(&mut d)
+    }
+
     pub fn perform_lto(
         self,
         backend: B,

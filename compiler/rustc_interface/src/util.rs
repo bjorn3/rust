@@ -489,6 +489,14 @@ impl CodegenBackend for DummyCodegenBackend {
         unreachable!("Linker::link should skip join_codegen for CompiledModules")
     }
 
+    fn serialize_pending_lto(&self, _pending_lto: Box<dyn Any>) -> Vec<u8> {
+        unreachable!();
+    }
+
+    fn deserialize_pending_lto(&self, _data: &[u8]) -> Box<dyn Any> {
+        unreachable!()
+    }
+
     fn perform_lto(
         &self,
         _pending_lto: Box<dyn Any>,
