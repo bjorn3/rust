@@ -2,7 +2,7 @@ use std::any::Any;
 use std::sync::Arc;
 
 use rustc_codegen_ssa::traits::CodegenBackend;
-use rustc_codegen_ssa::{CompiledModules, CrateInfo};
+use rustc_codegen_ssa::{CompiledModules, CrateInfo, Rlink};
 use rustc_errors::timings::TimingSection;
 use rustc_incremental::prepare_session_directory;
 use rustc_metadata::EncodedMetadata;
@@ -91,6 +91,32 @@ impl Linker {
             return;
         }
 
+        codegen_backend.post_codegen_metrics(sess, &self.output_filenames);
+
+        if !sess.opts.output_types.keys().any(|&i| i == OutputType::Exe) {
+            return;
+        }
+
+        if sess.opts.unstable_opts.no_link {
+            let rlink_file = self.output_filenames.with_extension(config::RLINK_EXT);
+            CompiledModules::serialize_rlink(
+                sess,
+                &rlink_file,
+                &match maybe_pending_lto.downcast_ref::<CompiledModules>() {
+                    // This was a check only build
+                    Some(compiled_modules) => Rlink::RegularBorrowed(compiled_modules),
+                    None => Rlink::Lto(codegen_backend.serialize_pending_lto(maybe_pending_lto)),
+                },
+                &self.crate_info,
+                &self.metadata,
+                &self.output_filenames,
+            )
+            .unwrap_or_else(|error| {
+                sess.dcx().emit_fatal(FailedWritingFile { path: &rlink_file, error })
+            });
+            return;
+        }
+
         let compiled_modules = sess.time("maybe_perform_lto", || {
             match maybe_pending_lto.downcast::<CompiledModules>() {
                 // This was a check only build
@@ -124,28 +150,6 @@ impl Linker {
                 }
             }
         });
-
-        codegen_backend.post_codegen_metrics(sess, &self.output_filenames);
-
-        if !sess.opts.output_types.keys().any(|&i| i == OutputType::Exe) {
-            return;
-        }
-
-        if sess.opts.unstable_opts.no_link {
-            let rlink_file = self.output_filenames.with_extension(config::RLINK_EXT);
-            CompiledModules::serialize_rlink(
-                sess,
-                &rlink_file,
-                &compiled_modules,
-                &self.crate_info,
-                &self.metadata,
-                &self.output_filenames,
-            )
-            .unwrap_or_else(|error| {
-                sess.dcx().emit_fatal(FailedWritingFile { path: &rlink_file, error })
-            });
-            return;
-        }
 
         let _timer = sess.prof.verbose_generic_activity("link_crate");
         let _timing = sess.timings.section_guard(sess.dcx(), TimingSection::Linking);

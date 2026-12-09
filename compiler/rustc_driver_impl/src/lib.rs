@@ -28,7 +28,7 @@ use std::{env, str};
 
 use rustc_ast as ast;
 use rustc_codegen_ssa::traits::CodegenBackend;
-use rustc_codegen_ssa::{CodegenError, CompiledModules};
+use rustc_codegen_ssa::{CodegenError, CompiledModules, Rlink};
 use rustc_data_structures::profiling::{
     TimePassesFormat, get_resident_set_size, print_time_passes_entry,
 };
@@ -36,6 +36,7 @@ pub use rustc_errors::catch_fatal_errors;
 use rustc_errors::emitter::stderr_destination;
 use rustc_errors::{ColorConfig, DiagCtxt, DiagCtxtHandle, ErrCode, PResult, markdown};
 use rustc_feature::find_gated_cfg;
+use rustc_incremental::prepare_session_directory;
 // This avoids a false positive with `-Wunused_crate_dependencies`.
 // `rust_index` isn't used in this crate's code, but it must be named in the
 // `Cargo.toml` for the `rustc_randomized_layouts` feature.
@@ -565,7 +566,7 @@ fn process_rlink(sess: &Session, compiler: &interface::Compiler) {
         let rlink_data = fs::read(file).unwrap_or_else(|err| {
             dcx.emit_fatal(RlinkUnableToRead { err });
         });
-        let (compiled_modules, crate_info, metadata, outputs) =
+        let (rlink, crate_info, metadata, outputs) =
             match CompiledModules::deserialize_rlink(sess, rlink_data) {
                 Ok((codegen, crate_info, metadata, outputs)) => {
                     (codegen, crate_info, metadata, outputs)
@@ -592,6 +593,40 @@ fn process_rlink(sess: &Session, compiler: &interface::Compiler) {
                     };
                 }
             };
+
+        let compiled_modules = match rlink {
+            Rlink::Regular(compiled_modules) => compiled_modules,
+            Rlink::RegularBorrowed(_) => unreachable!(),
+            Rlink::Lto(pending_lto) => {
+                let pending_lto = compiler.codegen_backend.deserialize_pending_lto(&pending_lto);
+
+                let mut lto_incr_comp_session = sess.opts.incremental.is_some().then(|| {
+                    prepare_session_directory(
+                        sess,
+                        crate_info.local_crate_name,
+                        crate_info.local_crate_id,
+                        "lto",
+                    )
+                });
+
+                let compiled_modules = compiler.codegen_backend.perform_lto(
+                    pending_lto,
+                    sess,
+                    lto_incr_comp_session.as_mut(),
+                    &crate_info,
+                    &outputs,
+                );
+
+                if let Some(lto_incr_comp_session) = lto_incr_comp_session {
+                    // Now that we won't touch anything in the incremental compilation directory
+                    // any more, we can finalize it (which involves renaming it)
+                    rustc_incremental::finalize_session_directory(sess, lto_incr_comp_session);
+                }
+
+                compiled_modules
+            }
+        };
+
         compiler.codegen_backend.link(sess, compiled_modules, crate_info, metadata, &outputs);
     } else {
         dcx.emit_fatal(RlinkNotAFile {});
