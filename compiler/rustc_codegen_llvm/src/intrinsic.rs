@@ -23,7 +23,7 @@ use rustc_middle::ty::layout::{FnAbiOf, HasTyCtxt, HasTypingEnv, LayoutOf, TyAnd
 use rustc_middle::ty::offload_meta::OffloadMetadata;
 use rustc_middle::ty::{self, GenericArgs, Instance, Intrinsic, SimdAlign, Ty, TyCtxt};
 use rustc_span::{ErrorGuaranteed, Span, Symbol, bug, span_bug, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use rustc_symbol_mangling::{
     mangle_internal_symbol, mangle_offload_export, symbol_name_for_instance_in_crate,
 };
@@ -1773,9 +1773,8 @@ fn codegen_autodiff<'ll, 'tcx>(
         let _ = tcx.dcx().emit_err(AutoDiffWithoutEnable);
     }
 
-    let ct = tcx.crate_types();
     let lto = tcx.sess.lto();
-    if ct.len() == 1 && ct.contains(&CrateType::Executable) {
+    if matches!(tcx.crate_types(), CrateTypes::Executable) {
         if lto != rustc_session::config::Lto::Fat {
             let _ = tcx.dcx().emit_err(AutoDiffWithoutLto);
         }

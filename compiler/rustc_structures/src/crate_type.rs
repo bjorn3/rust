@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use rustc_serialize::ContextOrd;
 #[cfg(feature = "nightly")]
 use {
@@ -66,18 +68,6 @@ impl CrateType {
     }
 }
 
-impl CrateType {
-    pub fn has_metadata(self) -> bool {
-        match self {
-            CrateType::Rlib | CrateType::Dylib | CrateType::ProcMacro => true,
-            CrateType::Executable
-            | CrateType::Cdylib
-            | CrateType::StaticLib
-            | CrateType::Sdylib => false,
-        }
-    }
-}
-
 #[cfg(feature = "nightly")]
 impl TryFrom<Symbol> for CrateType {
     type Error = ();
@@ -115,5 +105,86 @@ impl std::fmt::Display for CrateType {
 impl rustc_error_messages::IntoDiagArg for CrateType {
     fn full_string(self) -> rustc_error_messages::DiagArgValue {
         self.to_string().full_string()
+    }
+}
+
+#[derive(Clone, Debug, Hash)]
+#[cfg_attr(feature = "nightly", derive(StableHash, Encodable_NoContext, Decodable_NoContext))]
+pub enum CrateTypes {
+    /// `#![crate_type = "bin"]`
+    Executable,
+    /// `#![crate_type = "proc-macro"]`
+    ProcMacro,
+    /// `#![crate_type = "sdylib"]`
+    // Unstable; feature(export_stable)
+    Sdylib,
+
+    Lib(Vec<LibCrateType>),
+}
+
+#[derive(Copy, Clone, Debug, Hash, PartialEq, PartialOrd, Eq, Ord)]
+#[cfg_attr(feature = "nightly", derive(StableHash, Encodable_NoContext, Decodable_NoContext))]
+pub enum LibCrateType {
+    /// `#![crate_type = "dylib"]`
+    Dylib,
+    /// `#![crate_type = "rlib"]` or `#![crate_type = "lib"]`
+    Rlib,
+    /// `#![crate_type = "staticlib"]`
+    StaticLib,
+    /// `#![crate_type = "cdylib"]`
+    Cdylib,
+}
+
+impl CrateTypes {
+    pub fn to_list(&self) -> Cow<'static, [CrateType]> {
+        match self {
+            CrateTypes::Executable => (&[CrateType::Executable]).into(),
+            CrateTypes::ProcMacro => (&[CrateType::ProcMacro]).into(),
+            CrateTypes::Sdylib => (&[CrateType::Sdylib]).into(),
+            CrateTypes::Lib(crate_types) => crate_types
+                .iter()
+                .map(|crate_type| match crate_type {
+                    LibCrateType::Dylib => CrateType::Dylib,
+                    LibCrateType::Rlib => CrateType::Rlib,
+                    LibCrateType::StaticLib => CrateType::StaticLib,
+                    LibCrateType::Cdylib => CrateType::Cdylib,
+                })
+                .collect(),
+        }
+    }
+
+    pub fn only_rlib(&self) -> bool {
+        match self {
+            CrateTypes::Executable | CrateTypes::ProcMacro | CrateTypes::Sdylib => false,
+            CrateTypes::Lib(tys) => tys.iter().all(|ty| *ty == LibCrateType::Rlib),
+        }
+    }
+
+    pub fn any_rlib(&self) -> bool {
+        match self {
+            CrateTypes::Executable | CrateTypes::ProcMacro | CrateTypes::Sdylib => false,
+            CrateTypes::Lib(tys) => tys.iter().any(|ty| *ty == LibCrateType::Rlib),
+        }
+    }
+
+    pub fn never_linked(&self) -> bool {
+        match self {
+            CrateTypes::Executable | CrateTypes::ProcMacro | CrateTypes::Sdylib => false,
+            CrateTypes::Lib(tys) => tys.iter().all(|ty| match ty {
+                LibCrateType::Rlib | LibCrateType::StaticLib => true,
+                LibCrateType::Dylib | LibCrateType::Cdylib => false,
+            }),
+        }
+    }
+
+    pub fn any_has_metadata(&self) -> bool {
+        match self {
+            CrateTypes::Executable | CrateTypes::Sdylib => false,
+            CrateTypes::ProcMacro => true,
+            CrateTypes::Lib(tys) => tys.iter().any(|ty| match ty {
+                LibCrateType::Dylib | LibCrateType::Rlib => true,
+                LibCrateType::StaticLib | LibCrateType::Cdylib => false,
+            }),
+        }
     }
 }

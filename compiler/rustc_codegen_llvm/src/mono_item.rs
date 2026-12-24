@@ -10,7 +10,7 @@ use rustc_middle::mono::Visibility;
 use rustc_middle::ty::layout::{FnAbiOf, HasTypingEnv, LayoutOf};
 use rustc_middle::ty::{self, Instance, Ty, TypeVisitableExt};
 use rustc_span::bug;
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use rustc_target::callconv::{FnAbi, PassMode};
 use rustc_target::spec::{Arch, RelocModel};
 use tracing::debug;
@@ -266,10 +266,10 @@ impl<'ll, 'tcx> CodegenCx<'ll, 'tcx> {
         }
 
         // Symbols from executables can't really be imported any further.
-        let all_exe = self.tcx.crate_types().iter().all(|ty| *ty == CrateType::Executable);
+        let is_exe = matches!(self.tcx.crate_types(), CrateTypes::Executable);
         let is_declaration_for_linker =
             is_declaration || linkage == llvm::Linkage::AvailableExternallyLinkage;
-        if all_exe && !is_declaration_for_linker {
+        if is_exe && !is_declaration_for_linker {
             return true;
         }
 

@@ -29,7 +29,7 @@ use crate::back::symbol_export;
 use crate::base::allocator_shim_contents;
 
 fn threshold(tcx: TyCtxt<'_>) -> SymbolExportLevel {
-    crates_export_threshold(tcx.crate_types())
+    crates_export_threshold(&tcx.crate_types().to_list())
 }
 
 fn crate_export_threshold(crate_type: CrateType) -> SymbolExportLevel {

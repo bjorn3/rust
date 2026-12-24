@@ -30,7 +30,7 @@ use rustc_middle::ty::layout::{HasTyCtxt, HasTypingEnv, LayoutOf, TyAndLayout};
 use rustc_middle::ty::{self, Instance, PatternKind, Ty, TyCtxt, UintTy, Unnormalized};
 use rustc_session::config::{self, EntryFnType, JobsMode};
 use rustc_span::{DUMMY_SP, Symbol, bug, span_bug};
-use rustc_structures::CrateType;
+use rustc_structures::{CrateType, CrateTypes};
 use rustc_symbol_mangling::mangle_internal_symbol;
 use rustc_target::spec::{Arch, Os, Target as TargetSpec};
 use rustc_trait_selection::infer::{BoundRegionConversionTime, TyCtxtInferExt};
@@ -1015,7 +1015,7 @@ fn eii_linkage_needed(dependency_formats: &Dependencies) -> bool {
 
 impl CrateInfo {
     pub fn new(tcx: TyCtxt<'_>, target_cpu: String) -> CrateInfo {
-        let crate_types = tcx.crate_types().to_vec();
+        let crate_types = tcx.crate_types().to_list().into_owned();
         let exported_symbols = crate_types
             .iter()
             .map(|&c| (c, crate::back::linker::exported_symbols(tcx, c)))
@@ -1187,24 +1187,24 @@ impl CrateInfo {
         info.exported_symbols_for_lto =
             crate::back::lto::exported_symbols_for_lto(tcx, &each_linked_rlib_for_lto);
 
-        let embed_visualizers = tcx.crate_types().iter().any(|&crate_type| match crate_type {
-            CrateType::Executable | CrateType::Dylib | CrateType::Cdylib | CrateType::Sdylib => {
-                // These are crate types for which we invoke the linker and can embed
-                // NatVis visualizers.
-                true
-            }
-            CrateType::ProcMacro => {
+        let embed_visualizers = match tcx.crate_types() {
+            CrateTypes::ProcMacro => {
                 // We could embed NatVis for proc macro crates too (to improve the debugging
                 // experience for them) but it does not seem like a good default, since
                 // this is a rare use case and we don't want to slow down the common case.
                 false
             }
-            CrateType::StaticLib | CrateType::Rlib => {
+            crate_types if crate_types.never_linked() => {
                 // We don't invoke the linker for these, so we don't need to collect the NatVis for
                 // them.
                 false
             }
-        });
+            _ => {
+                // These are crate types for which we invoke the linker and can embed
+                // NatVis visualizers.
+                true
+            }
+        };
 
         if target.is_like_msvc && embed_visualizers {
             info.natvis_debugger_visualizers =

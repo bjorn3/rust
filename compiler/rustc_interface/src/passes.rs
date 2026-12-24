@@ -45,7 +45,7 @@ use rustc_session::search_paths::PathKind;
 use rustc_span::{
     DUMMY_SP, ErrorGuaranteed, ExpnKind, FileName, SourceFileHash, Span, Symbol, sym,
 };
-use rustc_structures::CrateType;
+use rustc_structures::{CrateType, CrateTypes, LibCrateType};
 use rustc_trait_selection::{solve, traits};
 use tracing::{info, instrument};
 
@@ -281,8 +281,8 @@ fn configure_and_expand(
     }
 
     let crate_types = tcx.crate_types();
-    let is_executable_crate = crate_types.contains(&CrateType::Executable);
-    let is_proc_macro_crate = crate_types.contains(&CrateType::ProcMacro);
+    let is_executable_crate = matches!(crate_types, CrateTypes::Executable);
+    let is_proc_macro_crate = matches!(crate_types, CrateTypes::ProcMacro);
 
     if crate_types.len() > 1 {
         if is_executable_crate {
@@ -298,7 +298,7 @@ fn configure_and_expand(
         sess.dcx().emit_err(diagnostics::UnstableWasmProcMacro);
     }
 
-    if crate_types.contains(&CrateType::Sdylib) && !tcx.features().export_stable() {
+    if matches!(crate_types, CrateTypes::Sdylib) && !tcx.features().export_stable() {
         feature_err(sess, sym::export_stable, DUMMY_SP, "`sdylib` crate type is unstable").emit();
     }
 
@@ -543,7 +543,7 @@ fn generated_output_paths(
             // If the filename has been overridden using `-o`, it will not be modified
             // by appending `.rlib`, `.exe`, etc., so we can skip this transformation.
             OutputType::Exe if !exact_name => {
-                for crate_type in tcx.crate_types().iter() {
+                for crate_type in tcx.crate_types().to_list().iter() {
                     let p = filename_for_input(sess, *crate_type, crate_name, outputs);
                     out_filenames.push(p.as_path().to_path_buf());
                 }
@@ -850,7 +850,7 @@ pub fn write_dep_info(tcx: TyCtxt<'_>) {
 }
 
 pub fn write_interface<'tcx>(tcx: TyCtxt<'tcx>) {
-    if !tcx.crate_types().contains(&rustc_structures::CrateType::Sdylib) {
+    if !matches!(tcx.crate_types(), CrateTypes::Sdylib) {
         return;
     }
     let _timer = tcx.sess.timer("write_interface");
@@ -950,7 +950,7 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
     );
     let stable_crate_id = StableCrateId::new(
         crate_name,
-        crate_types.contains(&CrateType::Executable),
+        matches!(crate_types, CrateTypes::Executable),
         sess.opts.cg.metadata.clone(),
         sess.cfg_version,
     );
@@ -1439,7 +1439,7 @@ pub fn collect_crate_types(
     codegen_backend_name: &'static str,
     attrs: &[ast::Attribute],
     crate_span: Span,
-) -> Vec<CrateType> {
+) -> CrateTypes {
     // If we're generating a test executable, then ignore all other output
     // styles at all other locations
     if session.opts.test {
@@ -1450,12 +1450,12 @@ pub fn collect_crate_types(
             });
             return Vec::new();
         }
-        return vec![CrateType::Executable];
+        return CrateTypes::Executable;
     }
 
     // Shadow `sdylib` crate type in interface build.
     if session.opts.unstable_opts.build_sdylib_interface {
-        return vec![CrateType::Rlib];
+        return CrateTypes::Lib(vec![LibCrateType::Rlib]);
     }
 
     // Only check command line flags if present. If no types are specified by
@@ -1513,6 +1513,18 @@ pub fn collect_crate_types(
             true
         }
     });
+
+    let is_executable_crate = matches!(crate_types, CrateTypes::Executable);
+    let is_proc_macro_crate = matches!(crate_types, CrateTypes::ProcMacro);
+
+    if base.len() > 1 {
+        if is_executable_crate {
+            session.dcx().emit_err(diagnostics::MixedBinCrate);
+        }
+        if is_proc_macro_crate {
+            session.dcx().emit_err(diagnostics::MixedProcMacroCrate);
+        }
+    }
 
     base
 }

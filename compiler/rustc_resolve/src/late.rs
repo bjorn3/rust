@@ -41,7 +41,7 @@ use rustc_session::output::ResolveDocLinks;
 use rustc_span::{
     BytePos, DUMMY_SP, Ident, ParentlessSpan, Span, Spanned, Symbol, bug, kw, respan, span_bug, sym,
 };
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use smallvec::{SmallVec, smallvec};
 use thin_vec::ThinVec;
 use tracing::{debug, instrument, trace};
@@ -5812,7 +5812,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
 
     fn is_invalid_proc_macro_item_for_doc(&self, did: DefId) -> bool {
         if !matches!(self.r.tcx.sess.opts.resolve_doc_links, ResolveDocLinks::ExportedMetadata)
-            || !self.r.tcx.crate_types().contains(&CrateType::ProcMacro)
+            || !matches!(self.r.tcx.crate_types(), CrateTypes::ProcMacro)
         {
             return false;
         }
@@ -5824,8 +5824,7 @@ impl<'a, 'ast, 'ra, 'tcx> LateResolutionVisitor<'a, 'ast, 'ra, 'tcx> {
         match self.r.tcx.sess.opts.resolve_doc_links {
             ResolveDocLinks::None => return,
             ResolveDocLinks::ExportedMetadata
-                if !self.r.tcx.crate_types().iter().copied().any(CrateType::has_metadata)
-                    || !maybe_exported.eval(self.r) =>
+                if !self.r.tcx.crate_types().any_has_metadata() || !maybe_exported.eval(self.r) =>
             {
                 return;
             }

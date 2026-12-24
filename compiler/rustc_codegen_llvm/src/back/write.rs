@@ -22,7 +22,6 @@ use rustc_session::Session;
 use rustc_session::config::{self, Lto, Passes, SplitDwarfKind, SwitchWithOptPath};
 use rustc_session::output::OutputType;
 use rustc_span::{BytePos, DUMMY_SP, InnerSpan, Pos, RemapPathScopeComponents};
-use rustc_structures::CrateType;
 use rustc_target::spec::{CodeModel, FloatAbi, RelocModel, SanitizerSet, SplitDebuginfo, TlsModel};
 use tracing::{debug, trace};
 
@@ -829,7 +828,7 @@ pub(crate) unsafe fn llvm_optimize<'ll>(
     // we don't need any other artifacts from the previous run.
     if !cgcx.target_is_like_gpu
         && is_final_stage
-        && cgcx.crate_types.iter().any(|c| c != &CrateType::Rlib)
+        && !cgcx.crate_types.only_rlib()
         && config.offload.contains(&config::Offload::Host)
     {
         if let Some(device_path) = config.offload.iter().find_map(|o| {

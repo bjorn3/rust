@@ -35,7 +35,7 @@ use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, ExistentialTraitRef, TyCtxt};
 use rustc_privacy::DefIdVisitor;
 use rustc_span::bug;
-use rustc_structures::CrateType;
+use rustc_structures::{CrateTypes, LibCrateType};
 use tracing::debug;
 
 /// Determines whether this item is recursive for reachability. See `is_recursively_reachable_local`
@@ -449,12 +449,14 @@ fn has_custom_linkage(tcx: TyCtxt<'_>, def_id: LocalDefId) -> bool {
 fn reachable_set(tcx: TyCtxt<'_>, (): ()) -> LocalDefIdSet {
     let effective_visibilities = &tcx.effective_visibilities(());
 
-    let any_library = tcx.crate_types().iter().any(|ty| {
-        *ty == CrateType::Rlib
-            || *ty == CrateType::Dylib
-            || *ty == CrateType::ProcMacro
-            || *ty == CrateType::Sdylib
-    });
+    let any_library = match tcx.crate_types() {
+        CrateTypes::Executable => false,
+        CrateTypes::ProcMacro | CrateTypes::Sdylib => true,
+        CrateTypes::Lib(crate_types) => crate_types.iter().any(|ty| match *ty {
+            LibCrateType::Rlib | LibCrateType::Dylib => true,
+            LibCrateType::StaticLib | LibCrateType::Cdylib => false,
+        }),
+    };
     let mut reachable_context = ReachableContext {
         tcx,
         maybe_typeck_results: None,

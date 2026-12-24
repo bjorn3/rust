@@ -15,7 +15,7 @@ use rustc_crate_store::ExternCrate;
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{Span, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 
 use crate::diagnostics::{DuplicateLangItem, IncorrectCrateType, IncorrectTarget};
 use crate::late::{LateResolutionVisitor, RibKind};
@@ -138,7 +138,7 @@ impl<'tcx> LateResolutionVisitor<'_, '_, '_, 'tcx> {
             }
         }
 
-        if self.r.tcx.crate_types().contains(&CrateType::Sdylib) {
+        if matches!(self.r.tcx.crate_types(), CrateTypes::Sdylib) {
             self.r.tcx.dcx().emit_err(IncorrectCrateType { span: attr_span });
         }
 

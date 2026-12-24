@@ -13,7 +13,7 @@ use rustc_middle::hir::nested_filter::All;
 use rustc_middle::ty::AssocContainer;
 use rustc_span::def_id::{CRATE_MOD_ID, LocalDefId, LocalModId};
 use rustc_span::{BytePos, Ident, Span, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 
 use crate::diagnostics::{
     NonCamelCaseType, NonCamelCaseTypeSub, NonSnakeCaseDiag, NonSnakeCaseDiagSub,
@@ -338,7 +338,7 @@ impl<'tcx> LateLintPass<'tcx> for NonSnakeCase {
         // Issue #45127: don't enforce `snake_case` for binary crates as binaries are not intended
         // to be distributed and depended on like libraries. The lint is not suppressed for cdylib
         // or staticlib because it's not clear what the desired lint behavior for those are.
-        if cx.tcx.crate_types().iter().all(|&crate_type| crate_type == CrateType::Executable) {
+        if matches!(cx.tcx.crate_types(), CrateTypes::Executable) {
             return;
         }
 

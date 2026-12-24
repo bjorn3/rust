@@ -7,7 +7,7 @@ use rustc_session::Session;
 use rustc_session::config::OutFileName;
 use rustc_session::output::{OutputType, filename_for_metadata};
 use rustc_span::ErrorGuaranteed;
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 
 use crate::diagnostics::{
     BinaryOutputToTty, FailedCopyToStdout, FailedCreateEncodedMetadata, FailedCreateFile,
@@ -48,7 +48,7 @@ pub fn encode_and_write_metadata(tcx: TyCtxt<'_>) -> Result<EncodedMetadata, Err
     metadata_tmpdir.disable_cleanup(tcx.sess.opts.cg.save_temps);
     let metadata_filename = metadata_tmpdir.as_ref().join("full.rmeta");
     let metadata_stub_filename =
-        if !tcx.sess.embed_metadata() && !tcx.crate_types().contains(&CrateType::ProcMacro) {
+        if !tcx.sess.embed_metadata() && !matches!(tcx.crate_types(), CrateTypes::ProcMacro) {
             Some(metadata_tmpdir.as_ref().join("stub.rmeta"))
         } else {
             None

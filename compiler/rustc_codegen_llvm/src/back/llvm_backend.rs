@@ -28,7 +28,6 @@ use rustc_middle::ty::TyCtxt;
 use rustc_session::config::{JobsMode, LtoCli, OptLevel, OutputFilenames, PrintKind, PrintRequest};
 use rustc_session::{CodegenBackendInit, EarlySession, Session};
 use rustc_span::{Symbol, sym};
-use rustc_structures::CrateType;
 use rustc_target::spec::{RelocModel, SplitDebuginfo, TlsModel};
 
 use crate::back::owned_target_machine::OwnedTargetMachine;
@@ -393,7 +392,7 @@ impl CodegenBackend for LlvmCodegenBackend {
         // crate type (including from `#![crate_type]`) and there are offload checks already
         // running here.
         if tcx.sess.opts.unstable_opts.offload.iter().any(|o| matches!(o, Offload::Host))
-            && tcx.crate_types().iter().any(|x| x != &CrateType::Rlib)
+            && !tcx.crate_types().only_rlib()
             && tcx.sess.lto() != rustc_session::config::Lto::Fat
         {
             let _ = tcx.dcx().emit_err(crate::diagnostics::OffloadWithoutFatLTO);

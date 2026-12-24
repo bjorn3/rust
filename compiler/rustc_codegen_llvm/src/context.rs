@@ -25,7 +25,7 @@ use rustc_session::config::{
 };
 use rustc_session::{PointerAuthSchema, Session};
 use rustc_span::{DUMMY_SP, Span, Symbol, bug, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use rustc_target::spec::{
     Arch, CfgAbi, Env, FramePointer, HasTargetSpec, Os, RelocModel, SmallDataThresholdSupport,
     Target, TlsModel,
@@ -267,9 +267,7 @@ fn init_module<'ll, 'tcx>(tcx: TyCtxt<'tcx>, llcx: llvm::Context<'ll>, llmod: ll
         }
         // PIE is potentially more effective than PIC, but can only be used in executables.
         // If all our outputs are executables, then we can relax PIC to PIE.
-        if reloc_model == RelocModel::Pie
-            || tcx.crate_types().iter().all(|ty| *ty == CrateType::Executable)
-        {
+        if reloc_model == RelocModel::Pie || matches!(tcx.crate_types(), CrateTypes::Executable) {
             unsafe {
                 llvm::LLVMRustSetModulePIELevel(llmod);
             }

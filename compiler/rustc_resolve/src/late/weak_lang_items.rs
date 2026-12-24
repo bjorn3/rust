@@ -5,7 +5,6 @@ use rustc_attr_ir::weak_lang_items::WEAK_LANG_ITEMS;
 use rustc_data_structures::fx::FxHashSet;
 use rustc_middle::middle::lang_items::required;
 use rustc_middle::ty::TyCtxt;
-use rustc_structures::CrateType;
 
 use crate::diagnostics::{MissingLangItem, MissingPanicHandler, PanicUnwindWithoutStd};
 
@@ -27,16 +26,7 @@ pub(crate) fn check_crate(tcx: TyCtxt<'_>, items: &mut lang_items::LanguageItems
 fn verify(tcx: TyCtxt<'_>, items: &lang_items::LanguageItems) {
     // We only need to check for the presence of weak lang items if we're
     // emitting something that's not an rlib.
-    let needs_check = tcx.crate_types().iter().any(|kind| match *kind {
-        CrateType::Dylib
-        | CrateType::ProcMacro
-        | CrateType::Cdylib
-        | CrateType::Executable
-        | CrateType::StaticLib
-        | CrateType::Sdylib => true,
-        CrateType::Rlib => false,
-    });
-    if !needs_check {
+    if tcx.crate_types().only_rlib() {
         return;
     }
 

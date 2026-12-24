@@ -25,7 +25,7 @@ use rustc_middle::middle::privacy::Level;
 use rustc_middle::query::Providers;
 use rustc_middle::ty::{self, AssocTag, TyCtxt};
 use rustc_span::{ExpnKind, MacroKind, Span, Symbol, bug, kw, span_bug};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 
 use crate::diagnostics::{
     ChangeFields, DeadCodePubInBinaryNote, MultipleDeadCodes, ParentInfo, UselessAssignment,
@@ -1585,7 +1585,7 @@ fn check_mod_deathness(tcx: TyCtxt<'_>, module: LocalModId) {
 
     let module_items = tcx.hir_module_items(module);
 
-    if tcx.crate_types().contains(&CrateType::Executable) {
+    if matches!(tcx.crate_types(), CrateTypes::Executable) {
         let is_unused_pub = |def_id: LocalDefId| {
             tcx.effective_visibilities(()).is_public_at_level(def_id, Level::Reachable)
                 && !pre_deferred_seeding.is_live(&def_id)

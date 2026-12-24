@@ -72,6 +72,7 @@ use crate::diagnostics::{
 
 pub(crate) fn calculate(tcx: TyCtxt<'_>) -> Dependencies {
     tcx.crate_types()
+        .to_list()
         .iter()
         .map(|&ty| {
             let linkage = calculate_type(tcx, ty);

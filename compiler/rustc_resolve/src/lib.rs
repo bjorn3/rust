@@ -71,7 +71,7 @@ use rustc_middle::ty::{self, RegisteredTools, TyCtxt, TyCtxtFeed, Visibility};
 use rustc_span::def_id::{LocalModId, ModId};
 use rustc_span::hygiene::{ExpnId, LocalExpnId, MacroKind, SyntaxContext, Transparency};
 use rustc_span::{DUMMY_SP, Ident, OrdSpan, ParentlessSpan, Span, Symbol, bug, kw, span_bug, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use smallvec::{SmallVec, smallvec};
 use tracing::{debug, instrument};
 
@@ -2688,9 +2688,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     }
 
     fn resolve_main(&mut self) {
-        let any_exe = self.tcx.crate_types().contains(&CrateType::Executable);
         // Don't try to resolve main unless it's an executable
-        if !any_exe {
+        if !matches!(self.tcx.crate_types(), CrateTypes::Executable) {
             return;
         }
 

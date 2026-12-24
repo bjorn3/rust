@@ -37,7 +37,7 @@ use rustc_middle::ty::error::{ExpectedFound, TypeError};
 use rustc_middle::ty::{self, TyCtxt, TypingMode, Unnormalized, Variance};
 use rustc_span::edition::Edition;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, span_bug, sym};
-use rustc_structures::CrateType;
+use rustc_structures::CrateTypes;
 use rustc_trait_selection::error_reporting::InferCtxtErrorExt;
 use rustc_trait_selection::infer::{TyCtxtInferExt, ValuePairs};
 use rustc_trait_selection::traits::{ObligationCtxt, TraitErrors};
@@ -1143,7 +1143,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
     fn check_lint_check(&self, hir_id: HirId, lints: &[LintCheck]) {
         for LintCheck { lint_name_normalized, lint_span, .. } in lints {
             if lint_name_normalized.is(sym::dead_code_pub_in_binary) {
-                if !self.tcx.crate_types().contains(&CrateType::Executable) {
+                if !matches!(self.tcx.crate_types(), CrateTypes::Executable) {
                     self.tcx.emit_node_span_lint(
                         UNUSED_ATTRIBUTES,
                         hir_id,
@@ -1159,13 +1159,7 @@ impl<'tcx> CheckAttrVisitor<'tcx> {
             if lint_name_normalized.is(sym::linker_messages)
                 | lint_name_normalized.is(sym::linker_info)
             {
-                if hir_id == CRATE_HIR_ID
-                    && self
-                        .tcx
-                        .crate_types()
-                        .iter()
-                        .all(|kind| matches!(kind, CrateType::Rlib | CrateType::StaticLib))
-                {
+                if hir_id == CRATE_HIR_ID && self.tcx.crate_types().never_linked() {
                     self.tcx.emit_node_span_lint(
                         UNUSED_ATTRIBUTES,
                         hir_id,

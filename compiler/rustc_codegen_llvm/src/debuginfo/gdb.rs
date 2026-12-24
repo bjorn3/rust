@@ -7,7 +7,7 @@ use rustc_codegen_ssa::traits::*;
 use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_session::config::DebugInfo;
 use rustc_span::bug;
-use rustc_structures::CrateType;
+use rustc_structures::{CrateTypes, LibCrateType};
 
 use crate::builder::Builder;
 use crate::common::CodegenCx;
@@ -87,28 +87,32 @@ pub(crate) fn needs_gdb_debug_scripts_section(cx: &CodegenCx<'_, '_>) -> bool {
     // each rlib could produce a different set of visualizers that would be embedded
     // in the `.debug_gdb_scripts` section. For that reason, we make sure that the
     // section is only emitted for leaf crates.
-    let embed_visualizers = cx.tcx.crate_types().iter().any(|&crate_type| match crate_type {
-        CrateType::Executable
-        | CrateType::Dylib
-        | CrateType::Cdylib
-        | CrateType::StaticLib
-        | CrateType::Sdylib => {
+    let embed_visualizers = match cx.tcx.crate_types() {
+        CrateTypes::Executable | CrateTypes::Sdylib => {
             // These are crate types for which we will embed pretty printers since they
             // are treated as leaf crates.
             true
         }
-        CrateType::ProcMacro => {
+        CrateTypes::ProcMacro => {
             // We could embed pretty printers for proc macro crates too but it does not
             // seem like a good default, since this is a rare use case and we don't
             // want to slow down the common case.
             false
         }
-        CrateType::Rlib => {
-            // As per the above description, embedding pretty printers for rlibs could
-            // lead to ODR violations so we skip this crate type as well.
-            false
-        }
-    });
+        CrateTypes::Lib(crate_types) => crate_types.iter().any(|&crate_type| match crate_type {
+            LibCrateType::Dylib | LibCrateType::Cdylib | LibCrateType::StaticLib => {
+                // These are crate types for which we will embed pretty printers since they
+                // are treated as leaf crates.
+                true
+            }
+
+            LibCrateType::Rlib => {
+                // As per the above description, embedding pretty printers for rlibs could
+                // lead to ODR violations so we skip this crate type as well.
+                false
+            }
+        }),
+    };
 
     cx.sess().opts.debuginfo != DebugInfo::None
         && cx.sess().target.emit_debug_gdb_scripts

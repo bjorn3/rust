@@ -34,7 +34,6 @@ use rustc_session::search_paths::PathKind;
 use rustc_span::def_id::DefId;
 use rustc_span::edition::Edition;
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, sym};
-use rustc_structures::CrateType;
 use rustc_target::spec::{PanicStrategy, Target};
 use tracing::{debug, info};
 
@@ -927,9 +926,7 @@ impl CStore {
                 tcx.sess,
                 &*self.metadata_loader,
                 name,
-                // The all loop is because `--crate-type=rlib --crate-type=rlib` is
-                // legal and produces both inside this type.
-                tcx.crate_types().iter().all(|c| *c == CrateType::Rlib),
+                tcx.crate_types().only_rlib(),
                 hash,
                 extra_filename,
                 path_kind,
@@ -1090,8 +1087,7 @@ impl CStore {
         let is_std = attr::contains_name(&krate.attrs, sym::needs_panic_runtime);
         // If we're only compiling an rlib, then there's no need to select a
         // panic runtime, so we just skip this section entirely.
-        let only_rlib = tcx.crate_types().iter().all(|ct| *ct == CrateType::Rlib);
-        if only_rlib && !is_std {
+        if tcx.crate_types().only_rlib() && !is_std {
             info!("panic runtime injection skipped, only generating rlib");
             return;
         }
@@ -1250,8 +1246,7 @@ impl CStore {
         // At this point we've determined that we need an allocator. Let's see
         // if our compilation session actually needs an allocator based on what
         // we're emitting.
-        let all_rlib = tcx.crate_types().iter().all(|ct| matches!(*ct, CrateType::Rlib));
-        if all_rlib {
+        if tcx.crate_types().only_rlib() {
             return;
         }
 

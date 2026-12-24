@@ -8,7 +8,7 @@ use rustc_hir::def_id::{CrateNum, LOCAL_CRATE};
 use rustc_middle::middle::exported_symbols::{ExportedSymbol, SymbolExportInfo, SymbolExportLevel};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::Lto;
-use rustc_structures::CrateType;
+use rustc_structures::{CrateTypes, LibCrateType};
 use tempfile::TempPath;
 use tracing::info;
 
@@ -75,18 +75,6 @@ impl<M: ModuleBufferMethods> SerializedModule<M> {
     }
 }
 
-fn crate_type_allows_lto(crate_type: CrateType) -> bool {
-    match crate_type {
-        CrateType::Executable
-        | CrateType::Dylib
-        | CrateType::StaticLib
-        | CrateType::Cdylib
-        | CrateType::ProcMacro
-        | CrateType::Sdylib => true,
-        CrateType::Rlib => false,
-    }
-}
-
 pub(crate) fn exported_symbols_for_lto(
     tcx: TyCtxt<'_>,
     each_linked_rlib_for_lto: &[CrateNum],
@@ -96,7 +84,9 @@ pub(crate) fn exported_symbols_for_lto(
         Lto::ThinLocal => SymbolExportLevel::Rust,
 
         // We're doing LTO for the entire crate graph
-        Lto::Fat | Lto::Thin => symbol_export::crates_export_threshold(&tcx.crate_types()),
+        Lto::Fat | Lto::Thin => {
+            symbol_export::crates_export_threshold(&tcx.crate_types().to_list())
+        }
 
         Lto::No => return vec![],
     };
@@ -144,15 +134,26 @@ pub(super) fn check_lto_allowed(cgcx: &CodegenContext, dcx: DiagCtxtHandle<'_>) 
     }
 
     // Make sure we actually can run LTO
-    for crate_type in cgcx.crate_types.iter() {
-        if !crate_type_allows_lto(*crate_type) {
-            dcx.emit_fatal(LtoDisallowed);
-        } else if *crate_type == CrateType::Dylib {
+    match &cgcx.crate_types {
+        CrateTypes::Executable => {}
+        CrateTypes::ProcMacro => {
             if !cgcx.dylib_lto {
-                dcx.emit_fatal(LtoDylib);
+                dcx.emit_fatal(LtoProcMacro);
             }
-        } else if *crate_type == CrateType::ProcMacro && !cgcx.dylib_lto {
-            dcx.emit_fatal(LtoProcMacro);
+        }
+        CrateTypes::Sdylib => {}
+        CrateTypes::Lib(crate_types) => {
+            for &crate_type in crate_types {
+                match crate_type {
+                    LibCrateType::StaticLib | LibCrateType::Cdylib => {}
+                    LibCrateType::Rlib => dcx.emit_fatal(LtoDisallowed),
+                    LibCrateType::Dylib => {
+                        if !cgcx.dylib_lto {
+                            dcx.emit_fatal(LtoDylib);
+                        }
+                    }
+                }
+            }
         }
     }
 

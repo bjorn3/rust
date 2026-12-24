@@ -44,7 +44,7 @@ use rustc_session::Session;
 use rustc_session::config::NextSolverConfig;
 use rustc_span::def_id::{CRATE_DEF_ID, DefPathHash, StableCrateId};
 use rustc_span::{DUMMY_SP, Ident, Span, Symbol, bug, kw, sym};
-use rustc_structures::{CrateType, Limit};
+use rustc_structures::{CrateTypes, LibCrateType, Limit};
 use rustc_type_ir::TyKind::*;
 pub use rustc_type_ir::lift::Lift;
 use rustc_type_ir::{
@@ -950,7 +950,7 @@ pub struct GlobalCtxt<'tcx> {
     pub(super) interners: CtxtInterners<'tcx>,
 
     pub sess: &'tcx Session,
-    crate_types: Vec<CrateType>,
+    crate_types: CrateTypes,
     /// The `stable_crate_id` is constructed out of the crate name and all the
     /// `-C metadata` arguments passed to the compiler. Its value forms a unique
     /// global identifier for the crate. It is used to allow multiple crates
@@ -1173,7 +1173,7 @@ impl<'tcx> TyCtxt<'tcx> {
     pub fn create_global_ctxt<T>(
         gcx_cell: &'tcx OnceLock<GlobalCtxt<'tcx>>,
         sess: &'tcx Session,
-        crate_types: Vec<CrateType>,
+        crate_types: CrateTypes,
         stable_crate_id: StableCrateId,
         arena: &'tcx WorkerLocal<Arena<'tcx>>,
         hir_arena: &'tcx WorkerLocal<hir::Arena<'tcx>>,
@@ -1374,18 +1374,12 @@ impl<'tcx> TyCtxt<'tcx> {
     }
 
     #[inline]
-    pub fn crate_types(self) -> &'tcx [CrateType] {
+    pub fn crate_types(self) -> &'tcx CrateTypes {
         &self.crate_types
     }
 
     pub fn needs_metadata(self) -> bool {
-        self.crate_types().iter().any(|ty| match *ty {
-            CrateType::Executable
-            | CrateType::StaticLib
-            | CrateType::Cdylib
-            | CrateType::Sdylib => false,
-            CrateType::Rlib | CrateType::Dylib | CrateType::ProcMacro => true,
-        }) && !self.sess.opts.actually_rustdoc
+        self.crate_types.any_has_metadata() && !self.sess.opts.actually_rustdoc
     }
 
     pub fn needs_hir_hash(self) -> bool {
@@ -1689,23 +1683,20 @@ impl<'tcx> TyCtxt<'tcx> {
         if self.is_compiler_builtins(LOCAL_CRATE) {
             return false;
         }
-        self.crate_types().iter().any(|crate_type| {
-            match crate_type {
-                CrateType::Executable
-                | CrateType::StaticLib
-                | CrateType::ProcMacro
-                | CrateType::Cdylib
-                | CrateType::Sdylib => false,
+        match &self.crate_types {
+            CrateTypes::Executable | CrateTypes::ProcMacro | CrateTypes::Sdylib => false,
+            CrateTypes::Lib(tys) => tys.iter().any(|ty| match ty {
+                LibCrateType::StaticLib | LibCrateType::Cdylib => false,
 
                 // FIXME rust-lang/rust#64319, rust-lang/rust#64872:
                 // We want to block export of generics from dylibs,
                 // but we must fix rust-lang/rust#65890 before we can
                 // do that robustly.
-                CrateType::Dylib => true,
+                LibCrateType::Dylib => true,
 
-                CrateType::Rlib => true,
-            }
-        })
+                LibCrateType::Rlib => true,
+            }),
+        }
     }
 
     /// Returns the `DefId` and the `BoundRegionKind` corresponding to the given region.

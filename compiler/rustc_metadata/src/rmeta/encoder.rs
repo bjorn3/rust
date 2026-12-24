@@ -44,7 +44,7 @@ use rustc_span::{
     ByteSymbol, ExternalSource, FileName, LocalExpnId, SourceFile, SpanData, SpanEncoder,
     StableSourceFileId, Symbol, SyntaxContext, bug, span_bug, sym,
 };
-use rustc_structures::CrateType;
+use rustc_structures::{CrateType, CrateTypes};
 use tempfile::TempDir;
 use tracing::{debug, instrument, trace};
 use twox_hash::XxHash3_128;
@@ -2120,7 +2120,7 @@ impl<'tcx> EncodeContext<'tcx> {
     }
 
     fn encode_proc_macros(&mut self) -> Option<ProcMacroData> {
-        let is_proc_macro = self.tcx.crate_types().contains(&CrateType::ProcMacro);
+        let is_proc_macro = matches!(self.tcx.crate_types(), CrateTypes::ProcMacro);
         if is_proc_macro {
             let tcx = self.tcx;
             let proc_macro_decls_static = tcx.proc_macro_decls_static(()).unwrap();
@@ -2811,7 +2811,7 @@ fn with_encode_metadata_header(
         source_file_cache,
         interpret_allocs: Default::default(),
         required_source_files,
-        is_proc_macro: tcx.crate_types().contains(&CrateType::ProcMacro),
+        is_proc_macro: matches!(tcx.crate_types(), CrateTypes::ProcMacro),
         hygiene_ctxt: Default::default(),
         symbol_index_table: Default::default(),
         local_defs_remapping: Default::default(),
