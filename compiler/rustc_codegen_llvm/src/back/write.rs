@@ -950,6 +950,7 @@ fn optimize_inner<'ll>(
                 .thin_lto_buffer
                 .set(thin_lto_buffer.data().to_vec())
                 .expect("thin_lto_buffer should be unset");
+            // FIXME put in CompiledModule
             let bc_summary_out =
                 cgcx.output_filenames.temp_path_for_cgu(OutputType::ThinLinkBitcode, &module.name);
             if let Some(thin_lto_summary_buffer) = thin_lto_summary_buffer

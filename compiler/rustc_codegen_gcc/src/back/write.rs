@@ -225,6 +225,7 @@ pub(crate) fn codegen(
             global_asm_object: None,
             dwarf_object,
             bytecode,
+            thin_link_bitcode: None,
             assembly,
             llvm_ir,
         }

@@ -489,6 +489,9 @@ fn copy_all_cgu_workproducts_to_incr_comp_cache_dir(
         if let Some(path) = &module.bytecode {
             files.push((OutputType::Bitcode.extension(), path.as_path()));
         }
+        if let Some(path) = &module.thin_link_bitcode {
+            files.push((OutputType::ThinLinkBitcode.extension(), path.as_path()));
+        }
         copy_cgu_workproduct_to_incr_comp_cache_dir(
             sess,
             incr_comp_session,
@@ -935,6 +938,8 @@ fn execute_copy_from_cache_work_item(
     let assembly = load_from_incr_cache(module_config.emit_asm, OutputType::Assembly);
     let llvm_ir = load_from_incr_cache(module_config.emit_ir, OutputType::LlvmAssembly);
     let bytecode = load_from_incr_cache(module_config.emit_bc, OutputType::Bitcode);
+    let thin_link_bitcode =
+        load_from_incr_cache(module_config.emit_thin_lto_summary, OutputType::ThinLinkBitcode);
     let object = load_from_incr_cache(should_emit_obj, OutputType::Object);
     let global_asm_object =
         if should_emit_obj && let Some(saved_file) = module.source.saved_files.get("asm.o") {
@@ -954,6 +959,7 @@ fn execute_copy_from_cache_work_item(
         global_asm_object,
         dwarf_object,
         bytecode,
+        thin_link_bitcode,
         assembly,
         llvm_ir,
     }

@@ -86,6 +86,7 @@ pub struct CompiledModule {
     pub global_asm_object: Option<PathBuf>,
     pub dwarf_object: Option<PathBuf>,
     pub bytecode: Option<PathBuf>,
+    pub thin_link_bitcode: Option<PathBuf>,
     pub assembly: Option<PathBuf>, // --emit=asm
     pub llvm_ir: Option<PathBuf>,  // --emit=llvm-ir, llvm-bc is in bytecode
 }
@@ -98,6 +99,9 @@ impl CompiledModule {
         }
         if let Some(path) = self.bytecode.as_deref() {
             emit(path, OutputType::Bitcode);
+        }
+        if let Some(path) = self.thin_link_bitcode.as_deref() {
+            emit(path, OutputType::ThinLinkBitcode);
         }
         if let Some(path) = self.llvm_ir.as_deref() {
             emit(path, OutputType::LlvmAssembly);
