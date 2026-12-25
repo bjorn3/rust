@@ -281,11 +281,11 @@ pub struct TargetMachineFactoryConfig {
     /// Split DWARF is enabled in LLVM by checking that `TM.MCOptions.SplitDwarfFile` isn't empty,
     /// so the path to the dwarf object has to be provided when we create the target machine.
     /// This can be ignored by backends which do not need it for their Split DWARF support.
-    pub split_dwarf_file: Option<PathBuf>,
+    pub split_dwarf_file: Option<TempPath>,
 
     /// The name of the output object file. Used for setting OutputFilenames in target options
     /// so that LLVM can emit the CodeView S_OBJNAME record in pdb files
-    pub output_obj_file: Option<PathBuf>,
+    pub output_obj_file: Option<TempPath>,
 }
 
 impl TargetMachineFactoryConfig {
@@ -474,25 +474,25 @@ fn copy_all_cgu_workproducts_to_incr_comp_cache_dir(
     for module in compiled_modules.modules.iter().filter(|m| m.kind == ModuleKind::Regular) {
         let mut files = Vec::new();
         if let Some(object_file_path) = &module.object {
-            files.push((OutputType::Object.extension(), object_file_path.as_path()));
+            files.push((OutputType::Object.extension(), &**object_file_path));
         }
         if let Some(global_asm_object_file_path) = &module.global_asm_object {
-            files.push(("asm.o", global_asm_object_file_path.as_path()));
+            files.push(("asm.o", &**global_asm_object_file_path));
         }
         if let Some(dwarf_object_file_path) = &module.dwarf_object {
-            files.push(("dwo", dwarf_object_file_path.as_path()));
+            files.push(("dwo", &**dwarf_object_file_path));
         }
         if let Some(path) = &module.assembly {
-            files.push((OutputType::Assembly.extension(), path.as_path()));
+            files.push((OutputType::Assembly.extension(), &**path));
         }
         if let Some(path) = &module.llvm_ir {
-            files.push((OutputType::LlvmAssembly.extension(), path.as_path()));
+            files.push((OutputType::LlvmAssembly.extension(), &**path));
         }
         if let Some(path) = &module.bytecode {
-            files.push((OutputType::Bitcode.extension(), path.as_path()));
+            files.push((OutputType::Bitcode.extension(), &**path));
         }
         if let Some(path) = &module.thin_link_bitcode {
-            files.push((OutputType::ThinLinkBitcode.extension(), path.as_path()));
+            files.push((OutputType::ThinLinkBitcode.extension(), &**path));
         }
         copy_cgu_workproduct_to_incr_comp_cache_dir(
             sess,
@@ -850,12 +850,7 @@ fn execute_optimize_work_item<B: WriteBackendMethods>(
     // If we're doing some form of incremental LTO then we need to be sure to
     // save our module to disk first.
     let bitcode = if cgcx.module_config.emit_pre_lto_bc {
-        let mut bitcode = TempPath::try_from_path(
-            cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name),
-        )
-        .unwrap();
-        bitcode.disable_cleanup(cgcx.save_temps);
-        Some(bitcode)
+        Some(cgcx.output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name))
     } else {
         None
     };
@@ -903,7 +898,7 @@ fn execute_copy_from_cache_work_item(
     let dcx = DiagCtxt::new(Box::new(shared_emitter));
     let dcx = dcx.handle();
 
-    let load_from_incr_comp_dir = |output_path: PathBuf, saved_path: &str| {
+    let load_from_incr_comp_dir = |output_path: TempPath, saved_path: &str| {
         let source_file_in_incr_comp_dir = old_incr_comp_session_dir.join(saved_path);
         debug!(
             "copying preexisting module `{}` from {:?} to {}",
@@ -920,7 +915,7 @@ fn execute_copy_from_cache_work_item(
             Err(error) => {
                 dcx.emit_err(diagnostics::CopyPathBuf {
                     source_file: source_file_in_incr_comp_dir,
-                    output_path,
+                    output_path: output_path.to_path_buf(),
                     error,
                 });
                 None
@@ -2336,11 +2331,7 @@ pub(crate) fn submit_pre_lto_module_to_llvm<B: WriteBackendMethods>(
 ) {
     let filename = pre_lto_bitcode_filename(&module.name);
     let old_bitcode_path = in_old_incr_comp_dir_sess(incr_comp_session, &filename).unwrap();
-    let mut bitcode_path = TempPath::try_from_path(
-        output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name),
-    )
-    .unwrap();
-    bitcode_path.disable_cleanup(sess.opts.cg.save_temps);
+    let bitcode_path = output_filenames.temp_path_ext_for_cgu(PRE_LTO_BC_EXT, &module.name);
 
     match link_or_copy(&old_bitcode_path, &bitcode_path, false /* allow_overwrite */) {
         Ok(_) => {}

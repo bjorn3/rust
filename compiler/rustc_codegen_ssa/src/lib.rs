@@ -41,6 +41,7 @@ use rustc_session::config::OutputFilenames;
 use rustc_session::output::OutputType;
 use rustc_span::{Span, Symbol};
 use rustc_structures::{CrateType, NativeLibKind};
+use tempfile::TempPath;
 
 pub mod assert_module_sources;
 pub mod back;
@@ -82,13 +83,13 @@ impl<M> ModuleCodegen<M> {
 pub struct CompiledModule {
     pub name: String,
     pub kind: ModuleKind,
-    pub object: Option<PathBuf>,
-    pub global_asm_object: Option<PathBuf>,
-    pub dwarf_object: Option<PathBuf>,
-    pub bytecode: Option<PathBuf>,
-    pub thin_link_bitcode: Option<PathBuf>,
-    pub assembly: Option<PathBuf>, // --emit=asm
-    pub llvm_ir: Option<PathBuf>,  // --emit=llvm-ir, llvm-bc is in bytecode
+    pub object: Option<TempPath>,
+    pub global_asm_object: Option<TempPath>,
+    pub dwarf_object: Option<TempPath>,
+    pub bytecode: Option<TempPath>,
+    pub thin_link_bitcode: Option<TempPath>,
+    pub assembly: Option<TempPath>, // --emit=asm
+    pub llvm_ir: Option<TempPath>,  // --emit=llvm-ir, llvm-bc is in bytecode
 }
 
 impl CompiledModule {

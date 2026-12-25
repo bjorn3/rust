@@ -4827,6 +4827,7 @@ dependencies = [
  "rustc_span",
  "rustc_structures",
  "rustc_target",
+ "tempfile",
  "termize",
  "tracing",
  "windows 0.61.3",

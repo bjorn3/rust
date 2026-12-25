@@ -31,6 +31,7 @@ use rustc_target::spec::{
     FramePointer, LinkSelfContainedComponents, LinkerFeatures, PanicStrategy, SplitDebuginfo,
     Target, TargetTuple,
 };
+use tempfile::TempPath;
 use tracing::debug;
 
 pub use crate::config::cfg::{Cfg, CheckCfg, ExpectedValues};
@@ -965,7 +966,9 @@ impl OutFileName {
     ) -> PathBuf {
         match *self {
             OutFileName::Real(ref path) => path.clone(),
-            OutFileName::Stdout => outputs.temp_path_for_cgu(flavor, codegen_unit_name),
+            OutFileName::Stdout => {
+                outputs.temp_path_for_cgu(flavor, codegen_unit_name).keep().unwrap()
+            }
         }
     }
 
@@ -990,6 +993,7 @@ pub struct OutputFilenames {
     filestem: String,
     pub single_output_file: Option<OutFileName>,
     temps_directory: Option<PathBuf>,
+    save_temps: bool,
 
     /// A random string generated per invocation of rustc.
     ///
@@ -1043,6 +1047,7 @@ impl OutputFilenames {
         out_filestem: String,
         single_output_file: Option<OutFileName>,
         temps_directory: Option<PathBuf>,
+        save_temps: bool,
         invocation_temp: Option<String>,
         explicit_dwo_out_directory: Option<PathBuf>,
         extra: String,
@@ -1052,6 +1057,7 @@ impl OutputFilenames {
             out_directory,
             single_output_file,
             temps_directory,
+            save_temps,
             invocation_temp,
             explicit_dwo_out_directory,
             outputs,
@@ -1089,18 +1095,20 @@ impl OutputFilenames {
     /// Gets the path where a compilation artifact of the given type for the
     /// given codegen unit should be placed on disk. If codegen_unit_name is
     /// None, a path distinct from those of any codegen unit will be generated.
-    pub fn temp_path_for_cgu(&self, flavor: OutputType, codegen_unit_name: &str) -> PathBuf {
+    pub fn temp_path_for_cgu(&self, flavor: OutputType, codegen_unit_name: &str) -> TempPath {
         let extension = flavor.extension();
         self.temp_path_ext_for_cgu(extension, codegen_unit_name)
     }
 
     /// Like `temp_path`, but specifically for dwarf objects.
-    pub fn temp_path_dwo_for_cgu(&self, codegen_unit_name: &str) -> PathBuf {
+    pub fn temp_path_dwo_for_cgu(&self, codegen_unit_name: &str) -> TempPath {
         let p = self.temp_path_ext_for_cgu(DWARF_OBJECT_EXT, codegen_unit_name);
         if let Some(dwo_out) = &self.explicit_dwo_out_directory {
             let mut o = dwo_out.clone();
-            o.push(p.file_name().unwrap());
-            o
+            o.push(p.keep().unwrap().file_name().unwrap());
+            let mut path = TempPath::try_from_path(o).unwrap();
+            path.disable_cleanup(self.save_temps);
+            path
         } else {
             p
         }
@@ -1108,7 +1116,7 @@ impl OutputFilenames {
 
     /// Like `temp_path`, but also supports things where there is no corresponding
     /// OutputType, like noopt-bitcode or lto-bitcode.
-    pub fn temp_path_ext_for_cgu(&self, ext: &str, codegen_unit_name: &str) -> PathBuf {
+    pub fn temp_path_ext_for_cgu(&self, ext: &str, codegen_unit_name: &str) -> TempPath {
         let mut extension = codegen_unit_name.to_string();
 
         // Append `.{invocation_temp}` to ensure temporary files are unique.
@@ -1127,7 +1135,12 @@ impl OutputFilenames {
         }
 
         let temps_directory = self.temps_directory.as_ref().unwrap_or(&self.out_directory);
-        maybe_strip_file_name(self.with_directory_and_extension(temps_directory, &extension))
+        let path =
+            maybe_strip_file_name(self.with_directory_and_extension(temps_directory, &extension));
+
+        let mut path = TempPath::try_from_path(path).unwrap();
+        path.disable_cleanup(self.save_temps);
+        path
     }
 
     pub fn temp_path_for_diagnostic(&self, ext: &str) -> PathBuf {
@@ -1153,7 +1166,7 @@ impl OutputFilenames {
         split_debuginfo_kind: SplitDebuginfo,
         split_dwarf_kind: SplitDwarfKind,
         cgu_name: &str,
-    ) -> Option<PathBuf> {
+    ) -> Option<TempPath> {
         // FIXME accept object file path
         let obj_out = self.temp_path_for_cgu(OutputType::Object, cgu_name);
         let dwo_out = self.temp_path_dwo_for_cgu(cgu_name);
