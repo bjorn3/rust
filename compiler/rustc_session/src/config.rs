@@ -1154,6 +1154,7 @@ impl OutputFilenames {
         split_dwarf_kind: SplitDwarfKind,
         cgu_name: &str,
     ) -> Option<PathBuf> {
+        // FIXME accept object file path
         let obj_out = self.temp_path_for_cgu(OutputType::Object, cgu_name);
         let dwo_out = self.temp_path_dwo_for_cgu(cgu_name);
         match (split_debuginfo_kind, split_dwarf_kind) {
