@@ -217,9 +217,7 @@ pub(crate) fn codegen(
         let dwarf_object =
             emit_dwarf_obj.then(|| cgcx.output_filenames.temp_path_dwo_for_cgu(&module.name));
 
-        let bytecode = config
-            .emit_bc
-            .then(|| cgcx.output_filenames.temp_path_for_cgu(OutputType::Bitcode, &module.name));
+        let bytecode = config.emit_bc.then(|| bc_out);
         CompiledModule {
             name: module.name,
             kind: module.kind,
